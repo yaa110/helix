@@ -1,0 +1,36 @@
+helix-term/tests/integration.rs
+  s_0065e5d6051d0b::t_b32c81e39bb114 19
+helix-term/src/ui/scroll.rs
+  s_0065e5d6051d0b::t_2bde8f10d1cc26 7-8,15-17,31-32,34-36,39-43
+  s_0065e5d6051d0b::t_0608663878ac21 96,100-118
+  s_0065e5d6051d0b::t_0ed7a6f95162ad 119-120
+helix-term/src/ui/editor.rs
+  s_0065e5d6051d0b::t_d70a2c88c2f238 1795-1810
+  s_0065e5d6051d0b::t_8c651950b7f85d 779,800,844-850,852
+  s_0065e5d6051d0b::t_76fb00e614160a 65-66
+  s_0065e5d6051d0b::t_1811185840ac43 2353-2354,2356-2357
+  s_0065e5d6051d0b::t_a6be519ab56f0d 96,711-716
+README.md
+  s_0065e5d6051d0b::t_3ab07fcb82a4b7 65
+helix-term/tests/test/bufferline.rs
+  s_0065e5d6051d0b::t_61ee2b944d3e14 17
+  s_0065e5d6051d0b::t_5a56aec219553c 1-7,10-16,18-22,25-30,32-39
+  s_0065e5d6051d0b::t_a4b473cb7be047 23-24
+  s_0065e5d6051d0b::t_bbd0e37530182a 8-9,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ceec1265c8dd0793262e4d7e10405162a558fc4b",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
