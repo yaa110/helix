@@ -502,7 +502,7 @@ pub struct Config {
     pub large_file_size_limit: u64,
     /// Left sidebar layout configuration.
     pub sidebar: SidebarConfig,
-    /// Show latest-version hints for direct dependencies in go.mod files. Defaults to `true`.
+    /// Show latest-version hints for dependencies in go.mod files. Defaults to `true`.
     pub go_module_hints: bool,
     /// Reload open documents when they change on disk. Defaults to `true`.
     pub auto_reload: bool,

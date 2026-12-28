@@ -77,9 +77,10 @@ EOF
         .open(&go_mod, helix_view::editor::Action::Replace)?;
 
     let hints = wait_for_hints(&mut app).await?;
-    assert_eq!(hints.len(), 2);
+    assert_eq!(hints.len(), 3);
     assert_eq!(hints[0].text.to_string(), " ✓");
     assert_eq!(hints[1].text.to_string(), " → v1.5.0");
+    assert_eq!(hints[2].text.to_string(), " → v9.9.9");
 
     let text = app
         .editor
@@ -88,16 +89,24 @@ EOF
         .unwrap()
         .text()
         .to_string();
-    let version_end = |version: &str| text.find(version).unwrap() + version.len();
+    let version_end = |module: &str, version: &str| {
+        let module_start = text.find(module).unwrap();
+        module_start + text[module_start..].find(version).unwrap() + version.len()
+    };
     assert_eq!(
         hints[0].char_idx,
-        version_end("v1.2.3"),
+        version_end("example.com/up-to-date", "v1.2.3"),
         "up-to-date hint should be placed after the version"
     );
     assert_eq!(
         hints[1].char_idx,
-        version_end("v1.0.0"),
+        version_end("example.com/outdated", "v1.0.0"),
         "outdated hint should be placed after the version"
+    );
+    assert_eq!(
+        hints[2].char_idx,
+        version_end("example.com/indirect", "v1.0.0"),
+        "indirect hint should be placed after the version"
     );
     app.close().await;
     Ok(())

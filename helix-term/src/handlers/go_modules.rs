@@ -15,8 +15,7 @@ use helix_view::{
 use parking_lot::Mutex;
 use serde::Deserialize;
 
-const SUCCESS_TTL: Duration = Duration::from_secs(10 * 60);
-const FAILURE_TTL: Duration = Duration::from_secs(60);
+const CACHE_TTL: Duration = Duration::from_secs(3 * 60);
 const DOCUMENT_CHANGE_DEBOUNCE: Duration = Duration::from_millis(250);
 const GO_LIST_TIMEOUT: Duration = Duration::from_secs(20);
 const PKG_GO_DEV_BASE_URL: &str = "https://pkg.go.dev";
@@ -45,16 +44,11 @@ impl CacheState {
     }
 
     fn insert(&mut self, module: String, latest: Option<String>, now: Instant) {
-        let ttl = if latest.is_some() {
-            SUCCESS_TTL
-        } else {
-            FAILURE_TTL
-        };
         self.entries.insert(
             module,
             CachedVersion {
                 latest,
-                expires_at: now + ttl,
+                expires_at: now + CACHE_TTL,
             },
         );
     }
@@ -247,7 +241,7 @@ fn refresh_document_hints(editor: &mut Editor, doc_id: DocumentId) {
             return;
         }
         let text = doc.text().to_string();
-        let requires = parse_direct_requires(&text);
+        let requires = parse_requires(&text);
         let module_dir = doc.path().and_then(Path::parent).map(Path::to_path_buf);
         (requires, module_dir)
     };
@@ -371,7 +365,7 @@ pub(super) fn register_hooks(handlers: &Handlers) {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DirectRequire {
+pub(crate) struct RequireSpec {
     pub module: String,
     pub version: String,
     /// Character index immediately after the version token.
@@ -481,14 +475,10 @@ fn tokenize(code: &str) -> Vec<Token<'_>> {
 
 fn push_require(
     tokens: &[Token<'_>],
-    comment: &str,
     line: &str,
     line_start_char: usize,
-    requires: &mut Vec<DirectRequire>,
+    requires: &mut Vec<RequireSpec>,
 ) {
-    if comment.split_whitespace().any(|word| word == "indirect") {
-        return;
-    }
     let Some(module_token) = tokens.first() else {
         return;
     };
@@ -501,14 +491,14 @@ fn push_require(
         return;
     }
     let char_in_line = line[..version_token.end].chars().count();
-    requires.push(DirectRequire {
+    requires.push(RequireSpec {
         module,
         version,
         hint_char_idx: line_start_char + char_in_line,
     });
 }
 
-pub(crate) fn parse_direct_requires(text: &str) -> Vec<DirectRequire> {
+pub(crate) fn parse_requires(text: &str) -> Vec<RequireSpec> {
     let mut requires = Vec::new();
     let mut replaced = HashSet::new();
     let mut require_block = false;
@@ -518,7 +508,7 @@ pub(crate) fn parse_direct_requires(text: &str) -> Vec<DirectRequire> {
     for raw_line in text.split_inclusive('\n') {
         let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
         let line = line.strip_suffix('\r').unwrap_or(line);
-        let (code, comment) = split_code_comment(line);
+        let (code, _comment) = split_code_comment(line);
         let tokens = tokenize(code);
 
         if tokens.is_empty() {
@@ -531,7 +521,7 @@ pub(crate) fn parse_direct_requires(text: &str) -> Vec<DirectRequire> {
             if first == ")" {
                 require_block = false;
             } else {
-                push_require(&tokens, comment, line, line_start_char, &mut requires);
+                push_require(&tokens, line, line_start_char, &mut requires);
             }
         } else if replace_block {
             if first == ")" {
@@ -545,7 +535,7 @@ pub(crate) fn parse_direct_requires(text: &str) -> Vec<DirectRequire> {
                     if tokens.get(1).is_some_and(|token| token.raw == "(") {
                         require_block = true;
                     } else {
-                        push_require(&tokens[1..], comment, line, line_start_char, &mut requires);
+                        push_require(&tokens[1..], line, line_start_char, &mut requires);
                     }
                 }
                 "replace" => {
@@ -586,7 +576,7 @@ pub(crate) fn hint_label(current: &str, latest: &str) -> String {
 }
 
 pub(crate) fn build_annotations(
-    requires: &[DirectRequire],
+    requires: &[RequireSpec],
     latest_for: impl Fn(&str) -> Option<String>,
 ) -> Vec<InlineAnnotation> {
     let mut annotations: Vec<_> = requires
@@ -669,7 +659,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_block_requires_and_skips_indirect() {
+    fn parses_block_requires_including_indirect() {
         let text = "\
 module example.com/m
 
@@ -680,31 +670,46 @@ require (
 \tgithub.com/davecgh/go-spew v1.1.1 // indirect
 )
 ";
-        let requires = parse_direct_requires(text);
-        assert_eq!(requires.len(), 1);
+        let requires = parse_requires(text);
+        assert_eq!(requires.len(), 2);
         assert_eq!(requires[0].module, "github.com/stretchr/testify");
         assert_eq!(requires[0].version, "v1.8.0");
-        let expected = text.find("v1.8.0").unwrap() + "v1.8.0".len();
-        assert_eq!(requires[0].hint_char_idx, expected);
+        assert_eq!(
+            requires[0].hint_char_idx,
+            text.find("v1.8.0").unwrap() + "v1.8.0".len()
+        );
+        assert_eq!(requires[1].module, "github.com/davecgh/go-spew");
+        assert_eq!(requires[1].version, "v1.1.1");
+        assert_eq!(
+            requires[1].hint_char_idx,
+            text.find("v1.1.1").unwrap() + "v1.1.1".len()
+        );
     }
 
     #[test]
-    fn parses_single_line_requires_and_skips_indirect_and_comments() {
+    fn parses_single_line_requires_including_indirect_and_ignores_comments() {
         let text = "\
 module example.com/m
 
 require github.com/foo/bar v1.2.3
 require github.com/foo/baz v1.0.0 // indirect
-// require github.com/foo/comment v1.0.0
+// require github.com/foo/comment v9.9.9
 ";
-        let requires = parse_direct_requires(text);
+        let requires = parse_requires(text);
         assert_eq!(
             requires,
-            vec![DirectRequire {
-                module: "github.com/foo/bar".into(),
-                version: "v1.2.3".into(),
-                hint_char_idx: text.find("v1.2.3").unwrap() + "v1.2.3".len(),
-            }]
+            vec![
+                RequireSpec {
+                    module: "github.com/foo/bar".into(),
+                    version: "v1.2.3".into(),
+                    hint_char_idx: text.find("v1.2.3").unwrap() + "v1.2.3".len(),
+                },
+                RequireSpec {
+                    module: "github.com/foo/baz".into(),
+                    version: "v1.0.0".into(),
+                    hint_char_idx: text.find("v1.0.0").unwrap() + "v1.0.0".len(),
+                },
+            ]
         );
     }
 
@@ -720,10 +725,10 @@ require (
 
 replace example.com/replaced => ../local
 ";
-        let requires = parse_direct_requires(text);
+        let requires = parse_requires(text);
         assert_eq!(
             requires,
-            vec![DirectRequire {
+            vec![RequireSpec {
                 module: "example.com/quoted".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: text.find("\"v1.0.0\"").unwrap() + "\"v1.0.0\"".len(),
@@ -743,7 +748,7 @@ replace (
 \texample.com/one => ../one
 )
 ";
-        let requires = parse_direct_requires(text);
+        let requires = parse_requires(text);
         assert_eq!(requires.len(), 1);
         assert_eq!(requires[0].module, "example.com/two");
     }
@@ -768,17 +773,17 @@ replace (
     #[test]
     fn builds_annotations_only_for_known_latest_versions() {
         let requires = vec![
-            DirectRequire {
+            RequireSpec {
                 module: "example.com/a".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 10,
             },
-            DirectRequire {
+            RequireSpec {
                 module: "example.com/b".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 20,
             },
-            DirectRequire {
+            RequireSpec {
                 module: "example.com/c".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 30,
@@ -837,26 +842,27 @@ replace (
     }
 
     #[test]
-    fn cache_expires_successes_after_ttl_and_failures_sooner() {
+    fn cache_expires_entries_after_three_minutes() {
+        assert_eq!(CACHE_TTL, Duration::from_secs(3 * 60));
         let mut cache = CacheState::default();
         let now = Instant::now();
         cache.insert("example.com/a".into(), Some("v1.2.3".into()), now);
         cache.insert("example.com/b".into(), None, now);
 
         assert_eq!(
-            cache.cached_latest("example.com/a", now + SUCCESS_TTL - Duration::from_secs(1)),
+            cache.cached_latest("example.com/a", now + CACHE_TTL - Duration::from_secs(1)),
             Some(Some("v1.2.3".into()))
         );
         assert_eq!(
-            cache.cached_latest("example.com/a", now + SUCCESS_TTL + Duration::from_secs(1)),
+            cache.cached_latest("example.com/a", now + CACHE_TTL + Duration::from_secs(1)),
             None
         );
         assert_eq!(
-            cache.cached_latest("example.com/b", now + FAILURE_TTL - Duration::from_secs(1)),
+            cache.cached_latest("example.com/b", now + CACHE_TTL - Duration::from_secs(1)),
             Some(None)
         );
         assert_eq!(
-            cache.cached_latest("example.com/b", now + FAILURE_TTL + Duration::from_secs(1)),
+            cache.cached_latest("example.com/b", now + CACHE_TTL + Duration::from_secs(1)),
             None
         );
     }
