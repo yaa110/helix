@@ -62,6 +62,8 @@ pub struct EditorView {
     spinners: ProgressSpinners,
     pub(crate) sidebar: Sidebar,
     scroll_accel: super::scroll::ScrollAccelerator,
+    /// Hit regions for the buffer tabs currently rendered on screen.
+    bufferline_hits: Vec<(Rect, DocumentId)>,
     /// Tracks if the terminal window is focused by reaction to terminal focus events
     terminal_focused: bool,
 }
@@ -91,6 +93,7 @@ impl EditorView {
             spinners: ProgressSpinners::default(),
             sidebar: Sidebar::new(),
             scroll_accel: Default::default(),
+            bufferline_hits: Vec::new(),
             terminal_focused: true,
         }
     }
@@ -705,8 +708,12 @@ impl EditorView {
         Some(OverlayHighlights::Homogeneous { highlight, ranges })
     }
 
-    /// Render a VSCode-like bufferline at the top.
-    pub fn render_bufferline(editor: &Editor, viewport: Rect, surface: &mut Surface) {
+    /// Render a VSCode-like bufferline at the top and return clickable tab regions.
+    pub fn render_bufferline(
+        editor: &Editor,
+        viewport: Rect,
+        surface: &mut Surface,
+    ) -> Vec<(Rect, DocumentId)> {
         let scratch = PathBuf::from(SCRATCH_BUFFER_NAME);
         let theme = &editor.theme;
         surface.clear_with(
@@ -769,6 +776,7 @@ impl EditorView {
 
         let right = viewport.right();
         let mut x = viewport.x;
+        let mut hits = Vec::new();
         for (index, doc) in docs.iter().enumerate().skip(start) {
             if x >= right {
                 break;
@@ -789,6 +797,7 @@ impl EditorView {
                 }
             }
 
+            let tab_start = x;
             let (icon, fname, label) = label_for(doc);
             let style = if current_doc == doc.id() {
                 active
@@ -832,7 +841,15 @@ impl EditorView {
                     )
                     .0;
             }
+            let tab_end = x.min(right);
+            if tab_end > tab_start {
+                hits.push((
+                    Rect::new(tab_start, viewport.y, tab_end - tab_start, 1),
+                    doc.id(),
+                ));
+            }
         }
+        hits
     }
 
     /// Render the breadcrumb bar below the buffer tabs.
@@ -1775,6 +1792,22 @@ impl EditorView {
             })
         };
 
+        if matches!(kind, MouseEventKind::Down(MouseButton::Left))
+            && !cxt.editor.sidebar.search_modal
+        {
+            if let Some(doc_id) = self.bufferline_hits.iter().find_map(|(area, doc_id)| {
+                super::scroll::contains(*area, column, row).then_some(*doc_id)
+            }) {
+                cxt.editor.sidebar.focus = helix_view::sidebar::SidebarFocus::Editor;
+                if cxt.editor.documents.contains_key(&doc_id) && view!(cxt.editor).doc != doc_id {
+                    cxt.editor
+                        .switch(doc_id, helix_view::editor::Action::Replace);
+                }
+                cxt.editor.needs_redraw = true;
+                return EventResult::Consumed(None);
+            }
+        }
+
         let focus_only = config.mouse.is_navigation();
         if focus_only && matches!(kind, MouseEventKind::Down(MouseButton::Left)) {
             if self.sidebar.handle_mouse_focus(event, cxt.editor) {
@@ -2317,8 +2350,11 @@ impl Component for EditorView {
         cx.editor.resize(code_area);
 
         if use_bufferline {
-            Self::render_bufferline(cx.editor, editor_full.with_height(1), surface);
+            self.bufferline_hits =
+                Self::render_bufferline(cx.editor, editor_full.with_height(1), surface);
             Self::render_breadcrumbs(cx.editor, editor_full.clip_top(1).with_height(1), surface);
+        } else {
+            self.bufferline_hits.clear();
         }
 
         for (view, is_focused) in cx.editor.tree.views() {

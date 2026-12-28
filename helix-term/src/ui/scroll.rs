@@ -4,12 +4,17 @@ use helix_view::graphics::Rect;
 use helix_view::input::MouseEventKind;
 
 pub(crate) const WHEEL_ACCELERATION_WINDOW: Duration = Duration::from_millis(120);
+const WHEEL_SPEED_NUMERATOR: usize = 4;
+const WHEEL_SPEED_DENOMINATOR: usize = 5;
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ScrollAccelerator {
     direction: isize,
     lines: usize,
     last: Option<Instant>,
+    /// Fractional line budget, in `WHEEL_SPEED_DENOMINATOR`ths, so continuous
+    /// wheel scrolling is 20% slower on average without dropping the first tick.
+    budget: usize,
 }
 
 impl ScrollAccelerator {
@@ -23,14 +28,19 @@ impl ScrollAccelerator {
             && self
                 .last
                 .is_some_and(|last| now.duration_since(last) <= WHEEL_ACCELERATION_WINDOW);
-        self.lines = if continuing {
-            (self.lines + 1).min(max_lines)
+        if continuing {
+            self.lines = (self.lines + 1).min(max_lines);
         } else {
-            1
-        };
+            self.lines = 1;
+            self.budget = WHEEL_SPEED_DENOMINATOR;
+        }
         self.direction = direction;
         self.last = Some(now);
-        direction * self.lines as isize
+
+        self.budget += self.lines * WHEEL_SPEED_NUMERATOR;
+        let lines = self.budget / WHEEL_SPEED_DENOMINATOR;
+        self.budget %= WHEEL_SPEED_DENOMINATOR;
+        direction * lines as isize
     }
 }
 
@@ -83,8 +93,29 @@ mod tests {
 
         assert_eq!(accel.step(1, 3, start), 1);
         assert_eq!(accel.step(1, 3, start + Duration::from_millis(10)), 2);
-        assert_eq!(accel.step(1, 3, start + Duration::from_millis(20)), 3);
+        assert_eq!(accel.step(1, 3, start + Duration::from_millis(20)), 2);
         assert_eq!(accel.step(1, 3, start + Duration::from_millis(30)), 3);
+    }
+
+    #[test]
+    fn wheel_scroll_is_twenty_percent_slower() {
+        let start = Instant::now();
+        let mut accel = ScrollAccelerator::default();
+        let mut total = 0;
+        let mut raw_total = 0;
+
+        for tick in 0..100 {
+            let step = accel.step(1, 3, start + Duration::from_millis(tick * 10));
+            assert!(step >= 0);
+            total += step;
+            raw_total += tick.min(2) + 1;
+        }
+
+        assert_eq!(total, 238);
+        assert!(
+            (total as f64) >= (raw_total as f64 * 0.8).floor()
+                && (total as f64) <= (raw_total as f64 * 0.8).ceil()
+        );
     }
 
     #[test]
