@@ -562,19 +562,8 @@ pub(crate) fn parse_requires(text: &str) -> Vec<RequireSpec> {
     requires
 }
 
-fn parse_go_version(version: &str) -> Option<semver::Version> {
-    semver::Version::parse(version.strip_prefix('v').unwrap_or(version)).ok()
-}
-
-fn version_at_least(current: &str, latest: &str) -> bool {
-    match (parse_go_version(current), parse_go_version(latest)) {
-        (Some(current), Some(latest)) => current >= latest,
-        _ => current == latest,
-    }
-}
-
 pub(crate) fn hint_label(current: &str, latest: &str) -> String {
-    if version_at_least(current, latest) {
+    if current == latest {
         " ✓".to_string()
     } else {
         format!(" → {latest}")
@@ -760,10 +749,11 @@ replace (
     }
 
     #[test]
-    fn formats_current_and_outdated_hints() {
+    fn formats_exact_match_and_mismatched_hints() {
         assert_eq!(hint_label("v1.2.3", "v1.2.3"), " ✓");
         assert_eq!(hint_label("v1.2.3", "v1.2.4"), " → v1.2.4");
-        assert_eq!(hint_label("v1.2.4", "v1.2.3"), " ✓");
+        assert_eq!(hint_label("v1.2.4", "v1.2.3"), " → v1.2.3");
+        assert_eq!(hint_label("v1.13.1", "v1.13.0"), " → v1.13.0");
         assert_eq!(
             hint_label("v0.0.0-20230101000000-abcdefabcdef", "v1.0.0"),
             " → v1.0.0"
@@ -772,6 +762,7 @@ replace (
             hint_label("v2.0.0+incompatible", "v2.0.0+incompatible"),
             " ✓"
         );
+        assert_eq!(hint_label("v1.2.3+meta", "v1.2.3"), " → v1.2.3");
         assert_eq!(hint_label("not-a-version", "not-a-version"), " ✓");
         assert_eq!(hint_label("not-a-version", "other"), " → other");
     }
