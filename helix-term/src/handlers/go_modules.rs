@@ -15,7 +15,8 @@ use helix_view::{
 use parking_lot::Mutex;
 use serde::Deserialize;
 
-const CACHE_TTL: Duration = Duration::from_secs(3 * 60);
+const SUCCESS_TTL: Duration = Duration::from_secs(10 * 60);
+const FAILURE_TTL: Duration = Duration::from_secs(60);
 const DOCUMENT_CHANGE_DEBOUNCE: Duration = Duration::from_millis(250);
 const GO_LIST_TIMEOUT: Duration = Duration::from_secs(20);
 const PKG_GO_DEV_BASE_URL: &str = "https://pkg.go.dev";
@@ -44,11 +45,16 @@ impl CacheState {
     }
 
     fn insert(&mut self, module: String, latest: Option<String>, now: Instant) {
+        let ttl = if latest.is_some() {
+            SUCCESS_TTL
+        } else {
+            FAILURE_TTL
+        };
         self.entries.insert(
             module,
             CachedVersion {
                 latest,
-                expires_at: now + CACHE_TTL,
+                expires_at: now + ttl,
             },
         );
     }
@@ -842,27 +848,28 @@ replace (
     }
 
     #[test]
-    fn cache_expires_entries_after_three_minutes() {
-        assert_eq!(CACHE_TTL, Duration::from_secs(3 * 60));
+    fn cache_expires_successes_after_ten_minutes_and_failures_sooner() {
+        assert_eq!(SUCCESS_TTL, Duration::from_secs(10 * 60));
+        assert_eq!(FAILURE_TTL, Duration::from_secs(60));
         let mut cache = CacheState::default();
         let now = Instant::now();
         cache.insert("example.com/a".into(), Some("v1.2.3".into()), now);
         cache.insert("example.com/b".into(), None, now);
 
         assert_eq!(
-            cache.cached_latest("example.com/a", now + CACHE_TTL - Duration::from_secs(1)),
+            cache.cached_latest("example.com/a", now + SUCCESS_TTL - Duration::from_secs(1)),
             Some(Some("v1.2.3".into()))
         );
         assert_eq!(
-            cache.cached_latest("example.com/a", now + CACHE_TTL + Duration::from_secs(1)),
+            cache.cached_latest("example.com/a", now + SUCCESS_TTL + Duration::from_secs(1)),
             None
         );
         assert_eq!(
-            cache.cached_latest("example.com/b", now + CACHE_TTL - Duration::from_secs(1)),
+            cache.cached_latest("example.com/b", now + FAILURE_TTL - Duration::from_secs(1)),
             Some(None)
         );
         assert_eq!(
-            cache.cached_latest("example.com/b", now + CACHE_TTL + Duration::from_secs(1)),
+            cache.cached_latest("example.com/b", now + FAILURE_TTL + Duration::from_secs(1)),
             None
         );
     }
