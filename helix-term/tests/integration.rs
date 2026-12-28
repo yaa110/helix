@@ -18,6 +18,7 @@ mod test {
     mod auto_pairs;
     mod command_line;
     mod commands;
+    mod go_modules;
     mod movement;
     mod reload;
     mod search;

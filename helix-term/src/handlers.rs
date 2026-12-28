@@ -14,6 +14,7 @@ pub use helix_view::handlers::{word_index, Handlers};
 
 use self::document_colors::DocumentColorsHandler;
 use self::document_links::DocumentLinksHandler;
+use self::go_modules::GoModuleHintsHandler;
 
 mod auto_save;
 mod code_action_hint;
@@ -22,6 +23,7 @@ pub mod diagnostics;
 mod document_colors;
 mod document_highlight;
 mod document_links;
+mod go_modules;
 mod prompt;
 mod session;
 mod signature_help;
@@ -37,6 +39,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     let code_action_hint = code_action_hint::Handler::default().spawn();
     let document_colors = DocumentColorsHandler::default().spawn();
     let document_links = DocumentLinksHandler::default().spawn();
+    let go_module_hints = GoModuleHintsHandler::default().spawn();
     let word_index = word_index::Handler::spawn();
     let pull_diagnostics = PullDiagnosticsHandler::default().spawn();
     let pull_all_documents_diagnostics = PullAllDocumentsDiagnosticHandler::default().spawn();
@@ -51,6 +54,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
         pull_diagnostics,
         pull_all_documents_diagnostics,
         code_action_hint,
+        go_module_hints,
     };
 
     helix_view::handlers::register_hooks(&handlers);
@@ -63,6 +67,7 @@ pub fn setup(config: Arc<ArcSwap<Config>>) -> Handlers {
     snippet::register_hooks(&handlers);
     document_colors::register_hooks(&handlers);
     document_links::register_hooks(&handlers);
+    go_modules::register_hooks(&handlers);
     prompt::register_hooks(&handlers);
     session::register_hooks(&handlers);
     workspace_trust::register_hooks(&handlers);

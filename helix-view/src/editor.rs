@@ -502,6 +502,8 @@ pub struct Config {
     pub large_file_size_limit: u64,
     /// Left sidebar layout configuration.
     pub sidebar: SidebarConfig,
+    /// Show latest-version hints for direct dependencies in go.mod files. Defaults to `true`.
+    pub go_module_hints: bool,
     /// Reload open documents when they change on disk. Defaults to `true`.
     pub auto_reload: bool,
     /// Debounce window in milliseconds for filesystem events. Defaults to 300.
@@ -1349,6 +1351,7 @@ impl Default for Config {
             crash_recovery: true,
             large_file_size_limit: default_large_file_size_limit(),
             sidebar: SidebarConfig::default(),
+            go_module_hints: true,
             auto_reload: true,
             auto_reload_debounce: 300,
         }
@@ -3019,10 +3022,15 @@ pub fn workspace_branch(root: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::FileExplorerConfig;
+    use super::{Config, FileExplorerConfig};
 
     #[test]
     fn file_explorer_keeps_directory_hierarchy_by_default() {
         assert!(!FileExplorerConfig::default().flatten_dirs);
+    }
+
+    #[test]
+    fn go_module_hints_are_enabled_by_default() {
+        assert!(Config::default().go_module_hints);
     }
 }
