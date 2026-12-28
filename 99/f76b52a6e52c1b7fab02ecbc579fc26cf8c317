@@ -1,0 +1,29 @@
+helix-term/src/handlers/go_modules.rs
+  s_0065e5d6051d0b::t_fc46d0a78ca4ab 845-846,853,857,861,865
+  s_0065e5d6051d0b::t_5a44056be40c25 18,51,244,368,480,494,501,511,524,538,579,662,673-674,677-686,690,696,698,701-712,728,731,751,776,781,786
+helix-term/tests/test/go_modules.rs
+  s_0065e5d6051d0b::t_e54c7ef305ea96 80,83,92-95,98,103,106-109
+  s_0065e5d6051d0b::t_8395f6700a9548 110
+helix-view/src/editor.rs
+  s_0065e5d6051d0b::t_8a930139cf26f4 505
+README.md
+  s_0065e5d6051d0b::t_e49f0918c158b9 58
+book/src/editor.md
+  s_0065e5d6051d0b::t_cf20fa2eb9e816 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "99f76b52a6e52c1b7fab02ecbc579fc26cf8c317",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
