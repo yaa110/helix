@@ -1,0 +1,22 @@
+README.md
+  s_0065e5d6051d0b::t_5a51ca0c8e7bc9 58
+helix-term/src/handlers/go_modules.rs
+  s_0065e5d6051d0b::t_e1bd21ff6da00f 851-853,860,864,868,872
+  s_0065e5d6051d0b::t_895b073b70d99d 48-52,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "be647e0404b4473bdba7b47f1eec531416fc06cc",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
