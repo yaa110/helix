@@ -1,0 +1,22 @@
+helix-view/src/theme.rs
+  s_0065e5d6051d0b::t_ae9f6171a73cbe 713-734
+  s_0065e5d6051d0b::t_1b1e3ce77b1e2e 712
+runtime/themes/onedark_vibrant.toml
+  s_0065e5d6051d0b::t_bf0310affe3d52 8,17,20-21,33,36,79,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "089e1fee1c67e6baac4eb0cc0e749b29946a9c56",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
