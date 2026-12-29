@@ -685,6 +685,46 @@ mod tests {
     }
 
     #[test]
+    fn onedark_vibrant_uses_gray_cursor() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("runtime");
+        let loader = Loader::new(&[root]);
+        let theme = loader
+            .load("onedark_vibrant")
+            .expect("onedark_vibrant should parse");
+        let gray = Some(Color::Rgb(0x5c, 0x63, 0x70));
+
+        assert_eq!(theme.try_get_exact("ui.cursor").unwrap().bg, gray);
+        assert_eq!(theme.try_get_exact("ui.cursor.primary").unwrap().bg, gray);
+        assert_eq!(
+            theme.try_get_exact("ui.selection.primary").unwrap().bg,
+            gray
+        );
+    }
+
+    #[test]
+    fn onedark_vibrant_tree_selection_changes_when_focused() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("runtime");
+        let loader = Loader::new(&[root]);
+        let theme = loader
+            .load("onedark_vibrant")
+            .expect("onedark_vibrant should parse");
+
+        let focused = theme
+            .try_get_exact("ui.tree.selected.focused")
+            .expect("focused tree selection style should exist");
+        let unfocused = theme
+            .try_get_exact("ui.tree.selected.unfocused")
+            .expect("unfocused tree selection style should exist");
+        assert_ne!(focused.bg, unfocused.bg);
+    }
+
+    #[test]
     fn monokai_tree_selection_changes_when_focused() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()

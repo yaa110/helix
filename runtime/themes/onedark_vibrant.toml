@@ -50,10 +50,10 @@
 
 # UI INTERFACE
 "ui.background" = { bg = "deep_black" }
-"ui.cursor" = { bg = "electric_yellow", fg = "deep_black" }
-"ui.cursor.primary" = { bg = "electric_yellow", fg = "deep_black" }
-"ui.cursor.match" = { bg = "hot_magenta", fg = "deep_black" }
-"ui.cursor.select" = { bg = "selection_purple" }
+"ui.cursor" = { bg = "cursor_gray", fg = "bright_white" }
+"ui.cursor.primary" = { bg = "cursor_gray", fg = "bright_white" }
+"ui.cursor.match" = { bg = "cursor_gray", fg = "bright_white" }
+"ui.cursor.select" = { bg = "cursor_gray", fg = "bright_white" }
 "ui.cursorline.primary" = { bg = "dark_surface" }
 "ui.gutter" = { bg = "deep_black" }
 "ui.gutter.selected" = { bg = "dark_surface" }
@@ -65,7 +65,13 @@
 "ui.popup" = { fg = "bright_white", bg = "popup_black" }
 "ui.popup.info" = { fg = "electric_cyan", bg = "popup_black" }
 "ui.selection" = { bg = "selection_purple" }
-"ui.selection.primary" = { bg = "selection_purple" }
+"ui.selection.primary" = { bg = "cursor_gray" }
+"ui.tree.header" = { fg = "bright_white", bg = "status_dark", modifiers = ["bold"] }
+"ui.tree.ignored" = { fg = "medium_gray" }
+"ui.tree.directory" = "sky_blue"
+"ui.tree.selected" = { bg = "selection_bg" }
+"ui.tree.selected.focused" = { bg = "selection_bg" }
+"ui.tree.selected.unfocused" = { bg = "dark_surface" }
 "ui.statusline" = { fg = "bright_white", bg = "status_dark" }
 "ui.statusline.inactive" = { fg = "bright_gray", bg = "status_dark" }
 "ui.statusline.normal" = { fg = "deep_black", bg = "sky_blue" }
@@ -119,3 +125,4 @@ indent_dark = "#3B4048"       # SAME as original faint-gray
 hint_dark = "#2C323C"         # SAME as original light-black
 ruler_dark = "#3E4452"        # SAME as original gray
 whitespace_gray = "#3B4048"   # SAME as original faint-gray
+cursor_gray = "#5C6370"       # SAME as original OneDark cursor/selection gray

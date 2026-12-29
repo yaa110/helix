@@ -687,17 +687,15 @@ impl Application {
                     })
             })
             .unwrap_or_else(|| {
-                // This fork's default theme mirrors VSCode's
-                // "Monokai Community (Filter Spectrum)". The fork targets modern
-                // true-color terminals (Ghostty, kitty, WezTerm, iTerm2, ...).
-                // Only fall back if the theme file itself cannot be loaded.
+                // This fork's default theme is OneDark Vibrant with a gray cursor.
+                // The fork targets modern true-color terminals (Ghostty, kitty,
+                // WezTerm, iTerm2, ...). Only fall back if the theme file itself
+                // cannot be loaded.
                 editor
                     .theme_loader
-                    .load("monokai_community_filter_spectrum")
+                    .load("onedark_vibrant")
                     .map_err(|e| {
-                        log::warn!(
-                            "failed to load default theme `monokai_community_filter_spectrum` - {e}"
-                        );
+                        log::warn!("failed to load default theme `onedark_vibrant` - {e}");
                         e
                     })
                     .unwrap_or_else(|_| editor.theme_loader.default_theme(true_color))

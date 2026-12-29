@@ -10,7 +10,7 @@ To override global configuration parameters, create a `config.toml` file located
 Example config:
 
 ```toml
-theme = "onedark"
+theme = "onedark_vibrant"
 
 [editor]
 line-number = "relative"

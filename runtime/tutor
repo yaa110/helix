@@ -1661,10 +1661,9 @@ letters! that is not good grammar. you can fix this.
  terminal selection can be managed by your mouse setting choice.
  Configure [editor].mouse as "navigation", "inherit", or "disable".
 
- Monokai Community (Filter Spectrum) is the default theme, with a
- diff gutter, soft wrap, and visible whitespace guides enabled by
- default. Large or binary files open with guards so the editor
- stays responsive.
+ OneDark Vibrant is the default theme, with a gray cursor, diff gutter,
+ soft wrap, and visible whitespace guides enabled by default. Large or
+ binary files open with guards so the editor stays responsive.
 
 
 
