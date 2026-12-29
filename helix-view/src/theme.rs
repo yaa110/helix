@@ -695,12 +695,17 @@ mod tests {
             .load("onedark_vibrant")
             .expect("onedark_vibrant should parse");
         let gray = Some(Color::Rgb(0x5c, 0x63, 0x70));
+        let secondary_gray = Some(Color::Rgb(0x3e, 0x44, 0x52));
 
         assert_eq!(theme.try_get_exact("ui.cursor").unwrap().bg, gray);
         assert_eq!(theme.try_get_exact("ui.cursor.primary").unwrap().bg, gray);
         assert_eq!(
             theme.try_get_exact("ui.selection.primary").unwrap().bg,
             gray
+        );
+        assert_eq!(
+            theme.try_get_exact("ui.selection").unwrap().bg,
+            secondary_gray
         );
     }
 

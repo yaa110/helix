@@ -64,7 +64,7 @@
 "ui.menu.scroll" = { fg = "bright_white", bg = "bright_gray" }
 "ui.popup" = { fg = "bright_white", bg = "popup_black" }
 "ui.popup.info" = { fg = "electric_cyan", bg = "popup_black" }
-"ui.selection" = { bg = "selection_purple" }
+"ui.selection" = { bg = "selection_bg" }
 "ui.selection.primary" = { bg = "cursor_gray" }
 "ui.tree.header" = { fg = "bright_white", bg = "status_dark", modifiers = ["bold"] }
 "ui.tree.ignored" = { fg = "medium_gray" }
@@ -118,7 +118,6 @@ neon_orange = "#ff9f40"       # More vibrant gold (was #D19A66)
 dark_surface = "#2C323C"      # SAME as original light-black
 popup_black = "#21252B"       # Similar to original darker areas
 status_dark = "#21252B"       # Darker status bar
-selection_purple = "#e455ff"  # Semi-transparent enhanced purple
 selection_bg = "#3E4452"      # SAME as original gray
 border_gray = "#3E4452"       # SAME as original gray
 indent_dark = "#3B4048"       # SAME as original faint-gray
