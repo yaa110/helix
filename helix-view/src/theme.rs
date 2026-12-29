@@ -710,6 +710,29 @@ mod tests {
     }
 
     #[test]
+    fn onedark_vibrant_uses_nice_purple_instead_of_pink_magenta() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("runtime");
+        let loader = Loader::new(&[root]);
+        let theme = loader
+            .load("onedark_vibrant")
+            .expect("onedark_vibrant should parse");
+        let purple = Color::Rgb(0xc6, 0x78, 0xdd);
+        let pink_magenta = Some(Color::Rgb(0xe4, 0x55, 0xff));
+
+        assert_eq!(theme.get("keyword.control").fg, Some(purple));
+        assert_eq!(theme.get("keyword.directive").fg, Some(purple));
+        assert_eq!(theme.get("type.builtin").fg, Some(purple));
+        assert_eq!(theme.get("ui.statusline.select").bg, Some(purple));
+        for (name, style) in &theme.styles {
+            assert_ne!(style.fg, pink_magenta, "{name} still uses pink magenta fg");
+            assert_ne!(style.bg, pink_magenta, "{name} still uses pink magenta bg");
+        }
+    }
+
+    #[test]
     fn onedark_vibrant_tree_selection_changes_when_focused() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()

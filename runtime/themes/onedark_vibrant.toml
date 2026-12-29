@@ -5,7 +5,7 @@
 "attribute" = "electric_cyan"
 "comment" = { fg = "bright_gray", modifiers = ["italic"] }
 "constant" = "neon_orange"
-"constant.builtin" = "hot_magenta"
+"constant.builtin" = "nice_purple"
 "constant.character" = "lime_green"
 "constant.character.escape" = "electric_cyan"
 "constant.numeric" = "electric_yellow"
@@ -14,11 +14,11 @@
 "diff.minus" = "hot_pink"
 "diff.plus" = "lime_green"
 "function" = "sky_blue"
-"function.builtin" = "hot_magenta"
+"function.builtin" = "nice_purple"
 "function.macro" = "electric_cyan"
 "keyword" = "hot_pink"
-"keyword.control" = "hot_magenta"
-"keyword.directive" = "hot_magenta"
+"keyword.control" = "nice_purple"
+"keyword.directive" = "nice_purple"
 "label" = "sky_blue"
 "module" = "electric_yellow"
 "namespace" = "electric_yellow"
@@ -30,10 +30,10 @@
 "string.regexp" = "electric_cyan"
 "tag" = "hot_pink"
 "type" = "electric_yellow"
-"type.builtin" = "hot_magenta"
+"type.builtin" = "nice_purple"
 "type.enum.variant" = "electric_cyan"
 "variable" = "bright_white"
-"variable.builtin" = "hot_magenta"
+"variable.builtin" = "nice_purple"
 "variable.other.member" = "bright_white"
 "variable.parameter" = "neon_orange"
 
@@ -76,7 +76,7 @@
 "ui.statusline.inactive" = { fg = "bright_gray", bg = "status_dark" }
 "ui.statusline.normal" = { fg = "deep_black", bg = "sky_blue" }
 "ui.statusline.insert" = { fg = "deep_black", bg = "lime_green" }
-"ui.statusline.select" = { fg = "deep_black", bg = "hot_magenta" }
+"ui.statusline.select" = { fg = "deep_black", bg = "nice_purple" }
 "ui.text" = "bright_white"
 "ui.text.focus" = { fg = "electric_yellow", bg = "selection_bg", modifiers = ["bold"] }
 "ui.virtual.indent-guide" = "indent_dark"
@@ -110,7 +110,7 @@ hot_pink = "#ff6ba7"          # More vibrant red/pink (was #E06C75)
 lime_green = "#6ee76e"        # More vibrant green (was #98C379)
 electric_yellow = "#ffd93d"   # More vibrant yellow (was #E5C07B)
 sky_blue = "#3fb8ff"          # More vibrant blue (was #61AFEF)
-hot_magenta = "#e455ff"       # More vibrant purple (was #C678DD)
+nice_purple = "#C678DD"       # Classic OneDark purple (replaces pinky magenta)
 electric_cyan = "#2dd4da"     # More vibrant cyan (was #56B6C2)
 neon_orange = "#ff9f40"       # More vibrant gold (was #D19A66)
 
