@@ -1,9 +1,13 @@
 use std::ffi::OsString;
 use std::time::Duration;
 
+use helix_core::text_annotations::InlineAnnotation;
 use helix_term::application::Application;
 
 use super::*;
+
+#[cfg(unix)]
+static PATH_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[cfg(unix)]
 struct PathGuard(Option<OsString>);
@@ -35,9 +39,10 @@ impl Drop for PathGuard {
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn go_mod_direct_dependencies_show_version_hints() -> anyhow::Result<()> {
+async fn go_mod_dependencies_show_version_hints() -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
+    let _lock = PATH_LOCK.lock().await;
     let dir = tempfile::tempdir()?;
     let go_mod = dir.path().join("go.mod");
     std::fs::write(
@@ -62,11 +67,11 @@ require (
         &fake_go,
         "\
 #!/bin/sh
-cat <<'EOF'
+cat <<'GO_EOF'
 {\"Path\":\"example.com/up-to-date\",\"Version\":\"v1.2.3\"}
 {\"Path\":\"example.com/outdated\",\"Version\":\"v1.0.0\",\"Update\":{\"Path\":\"example.com/outdated\",\"Version\":\"v1.5.0\"}}
 {\"Path\":\"example.com/indirect\",\"Version\":\"v1.0.0\",\"Update\":{\"Path\":\"example.com/indirect\",\"Version\":\"v9.9.9\"}}
-EOF
+GO_EOF
 ",
     )?;
     std::fs::set_permissions(&fake_go, std::fs::Permissions::from_mode(0o755))?;
@@ -76,19 +81,13 @@ EOF
     app.editor
         .open(&go_mod, helix_view::editor::Action::Replace)?;
 
-    let hints = wait_for_hints(&mut app).await?;
+    let hints = wait_for_hints(&mut app, "go.mod").await?;
     assert_eq!(hints.len(), 3);
     assert_eq!(hints[0].text.to_string(), " ✓");
     assert_eq!(hints[1].text.to_string(), " → v1.5.0");
     assert_eq!(hints[2].text.to_string(), " → v9.9.9");
 
-    let text = app
-        .editor
-        .documents()
-        .find(|doc| doc.path() == Some(go_mod.as_path()))
-        .unwrap()
-        .text()
-        .to_string();
+    let text = document_text(&app, &go_mod);
     let version_end = |module: &str, version: &str| {
         let module_start = text.find(module).unwrap();
         module_start + text[module_start..].find(version).unwrap() + version.len()
@@ -113,15 +112,98 @@ EOF
 }
 
 #[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn cargo_toml_dependencies_show_version_hints() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _lock = PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir()?;
+    let cargo_toml = dir.path().join("Cargo.toml");
+    std::fs::write(
+        &cargo_toml,
+        "\
+[package]
+name = \"demo\"
+version = \"0.1.0\"
+edition = \"2021\"
+
+[dependencies]
+serde = \"1.0.228\"
+tokio = { version = \"^1.40.0\", features = [\"full\"] }
+anyhow = { version = \"1.0.0\" }
+renamed = { package = \"regex\", version = \"1.10.0\" }
+path-dep = { path = \"../local\" }
+",
+    )?;
+
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin)?;
+    let fake_cargo = bin.join("cargo");
+    std::fs::write(
+        &fake_cargo,
+        r#"#!/bin/sh
+for arg in "$@"; do dep="$arg"; done
+case "$dep" in
+  serde) echo 'serde = "1.0.230"' ;;
+  tokio) echo 'tokio = "1.44.0"' ;;
+  anyhow) echo 'anyhow = "1.0.0"' ;;
+  regex) echo 'regex = "1.11.1"' ;;
+  *) exit 1 ;;
+esac
+"#,
+    )?;
+    std::fs::set_permissions(&fake_cargo, std::fs::Permissions::from_mode(0o755))?;
+
+    let _path_guard = PathGuard::prepend(&bin);
+    let mut app = helpers::AppBuilder::new().build()?;
+    app.editor
+        .open(&cargo_toml, helix_view::editor::Action::Replace)?;
+
+    let hints = wait_for_hints(&mut app, "Cargo.toml").await?;
+    assert_eq!(hints.len(), 4);
+    assert_eq!(hints[0].text.to_string(), " → 1.0.230");
+    assert_eq!(hints[1].text.to_string(), " → 1.44.0");
+    assert_eq!(hints[2].text.to_string(), " ✓");
+    assert_eq!(hints[3].text.to_string(), " → 1.11.1");
+
+    let text = document_text(&app, &cargo_toml);
+    let version_end = |version: &str| {
+        let quoted = format!("\"{version}\"");
+        text.find(&quoted).unwrap() + quoted.len()
+    };
+    assert_eq!(hints[0].char_idx, version_end("1.0.228"));
+    assert_eq!(hints[1].char_idx, version_end("^1.40.0"));
+    assert_eq!(hints[2].char_idx, version_end("1.0.0"));
+    assert_eq!(hints[3].char_idx, version_end("1.10.0"));
+    app.close().await;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn document_text(app: &Application, path: &std::path::Path) -> String {
+    app.editor
+        .documents()
+        .find(|doc| doc.path() == Some(path))
+        .unwrap()
+        .text()
+        .to_string()
+}
+
+#[cfg(unix)]
 async fn wait_for_hints(
     app: &mut Application,
-) -> anyhow::Result<Vec<helix_core::text_annotations::InlineAnnotation>> {
+    file_name: &str,
+) -> anyhow::Result<Vec<InlineAnnotation>> {
     let doc_path = app
         .editor
         .documents()
-        .find(|doc| doc.path().is_some_and(|path| path.ends_with("go.mod")))
+        .find(|doc| {
+            doc.path()
+                .and_then(|path| path.file_name())
+                .is_some_and(|name| name == file_name)
+        })
         .and_then(|doc| doc.path().map(ToOwned::to_owned))
-        .ok_or_else(|| anyhow::anyhow!("go.mod document not open"))?;
+        .ok_or_else(|| anyhow::anyhow!("{file_name} document not open"))?;
 
     for _ in 0..20 {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -130,11 +212,11 @@ async fn wait_for_hints(
             .editor
             .documents()
             .find(|doc| doc.path() == Some(doc_path.as_path()))
-            .map(|doc| doc.go_module_hints.clone())
+            .map(|doc| doc.dependency_hints.clone())
             .unwrap_or_default();
         if !hints.is_empty() {
             return Ok(hints);
         }
     }
-    anyhow::bail!("timed out waiting for go module hints")
+    anyhow::bail!("timed out waiting for dependency hints for {file_name}")
 }

@@ -493,9 +493,9 @@ impl View {
         };
         let config = doc.config.load();
 
-        if config.go_module_hints && !doc.go_module_hints.is_empty() {
+        if config.dependency_hints && !doc.dependency_hints.is_empty() {
             let style = theme.and_then(|t| t.find_highlight("ui.virtual.inlay-hint"));
-            text_annotations.add_inline_annotations(&doc.go_module_hints, style);
+            text_annotations.add_inline_annotations(&doc.dependency_hints, style);
         }
 
         if config.lsp.display_color_swatches {

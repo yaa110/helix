@@ -18,7 +18,7 @@ pub enum AutoSaveEvent {
 }
 
 #[derive(Debug)]
-pub struct GoModuleHintsEvent(pub DocumentId);
+pub struct VersionHintsEvent(pub DocumentId);
 
 pub struct Handlers {
     // only public because most of the actual implementation is in helix-term right now :/
@@ -31,7 +31,7 @@ pub struct Handlers {
     pub pull_diagnostics: Sender<lsp::PullDiagnosticsEvent>,
     pub pull_all_documents_diagnostics: Sender<lsp::PullAllDocumentsDiagnosticsEvent>,
     pub code_action_hint: Sender<lsp::CodeActionHintEvent>,
-    pub go_module_hints: Sender<GoModuleHintsEvent>,
+    pub version_hints: Sender<VersionHintsEvent>,
 }
 
 impl Handlers {

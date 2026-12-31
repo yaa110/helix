@@ -1,83 +1,49 @@
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Stdio;
-use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures_util::stream::{self, StreamExt};
-use helix_core::text_annotations::InlineAnnotation;
-use helix_event::{register_hook, send_blocking, AsyncHook};
-use helix_view::{
-    events::{ConfigDidChange, DocumentDidChange, DocumentDidOpen},
-    handlers::{GoModuleHintsEvent, Handlers},
-    Document, DocumentId, Editor,
-};
-use parking_lot::Mutex;
+use helix_view::Document;
 use serde::Deserialize;
 
-const SUCCESS_TTL: Duration = Duration::from_secs(10 * 60);
-const FAILURE_TTL: Duration = Duration::from_secs(60);
-const DOCUMENT_CHANGE_DEBOUNCE: Duration = Duration::from_millis(250);
+use super::{http_agent, DependencySpec, DependencyVersionPlugin, FetchResult};
+
 const GO_LIST_TIMEOUT: Duration = Duration::from_secs(20);
 const PKG_GO_DEV_BASE_URL: &str = "https://pkg.go.dev";
 
-#[derive(Debug)]
-struct CachedVersion {
-    latest: Option<String>,
-    expires_at: Instant,
-}
+pub(super) struct GoModPlugin;
 
-#[derive(Debug, Default)]
-struct CacheState {
-    entries: HashMap<String, CachedVersion>,
-    in_flight: HashSet<String>,
-    go_unavailable: bool,
-}
-
-impl CacheState {
-    fn cached_latest(&mut self, module: &str, now: Instant) -> Option<Option<String>> {
-        let entry = self.entries.get(module)?;
-        if now >= entry.expires_at {
-            self.entries.remove(module);
-            return None;
-        }
-        Some(entry.latest.clone())
+impl DependencyVersionPlugin for GoModPlugin {
+    fn id(&self) -> &'static str {
+        "go-mod"
     }
 
-    fn insert(&mut self, module: String, latest: Option<String>, now: Instant) {
-        let ttl = if latest.is_some() {
-            SUCCESS_TTL
-        } else {
-            FAILURE_TTL
-        };
-        self.entries.insert(
-            module,
-            CachedVersion {
-                latest,
-                expires_at: now + ttl,
-            },
-        );
+    fn matches(&self, doc: &Document) -> bool {
+        doc.language_name() == Some("gomod")
+            || doc
+                .path()
+                .and_then(Path::file_name)
+                .is_some_and(|name| name == "go.mod")
     }
 
-    fn start_fetch(&mut self, module: &str) -> bool {
-        self.in_flight.insert(module.to_string())
+    fn parse_dependencies(&self, text: &str) -> Vec<DependencySpec> {
+        parse_requires(text)
     }
 
-    fn finish_fetch(
-        &mut self,
-        modules: &[String],
-        results: HashMap<String, Option<String>>,
-        now: Instant,
-        go_unavailable: bool,
-    ) {
-        if go_unavailable {
-            self.go_unavailable = true;
-        }
-        for module in modules {
-            self.in_flight.remove(module);
-            let latest = results.get(module).cloned().flatten();
-            self.insert(module.clone(), latest, now);
-        }
+    fn hint_label(&self, declared_version: &str, latest_version: &str) -> String {
+        hint_label(declared_version, latest_version)
+    }
+
+    fn fetch(
+        &self,
+        dir: Option<PathBuf>,
+        modules: Vec<String>,
+        skip_cli: bool,
+    ) -> Pin<Box<dyn Future<Output = FetchResult> + Send + 'static>> {
+        Box::pin(async move { fetch_versions(dir, modules, skip_cli).await })
     }
 }
 
@@ -124,13 +90,6 @@ async fn run_go_list_command(program: &Path, dir: &Path) -> GoListOutcome {
     }
 }
 
-fn http_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(10))
-        .user_agent(concat!("helix/", env!("CARGO_PKG_VERSION")))
-        .build()
-}
-
 fn fetch_pkg_go_dev_from(agent: &ureq::Agent, base_url: &str, module: &str) -> Option<String> {
     let url = format!("{}/v1/module/{}", base_url.trim_end_matches('/'), module);
     match agent.get(&url).call() {
@@ -145,19 +104,15 @@ fn fetch_pkg_go_dev_from(agent: &ureq::Agent, base_url: &str, module: &str) -> O
     }
 }
 
-struct FetchOutcome {
-    results: HashMap<String, Option<String>>,
-    go_unavailable: bool,
-}
-
 async fn fetch_versions(
     module_dir: Option<PathBuf>,
     modules: Vec<String>,
-    mut go_unavailable: bool,
-) -> FetchOutcome {
+    skip_cli: bool,
+) -> FetchResult {
     let mut results = HashMap::new();
+    let mut cli_unavailable = skip_cli;
 
-    if !go_unavailable {
+    if !cli_unavailable {
         if let Some(dir) = module_dir.as_deref() {
             match run_go_list_command(Path::new("go"), dir).await {
                 GoListOutcome::Success(versions) => {
@@ -167,7 +122,7 @@ async fn fetch_versions(
                         }
                     }
                 }
-                GoListOutcome::Missing => go_unavailable = true,
+                GoListOutcome::Missing => cli_unavailable = true,
                 GoListOutcome::Failed => {}
             }
         }
@@ -201,177 +156,14 @@ async fn fetch_versions(
         }
     }
 
-    FetchOutcome {
-        results,
-        go_unavailable,
+    FetchResult {
+        versions: results,
+        cli_unavailable,
     }
-}
-
-static CACHE: LazyLock<Mutex<CacheState>> = LazyLock::new(|| Mutex::new(CacheState::default()));
-
-fn is_go_mod_doc(doc: &Document) -> bool {
-    doc.language_name() == Some("gomod")
-        || doc
-            .path()
-            .and_then(Path::file_name)
-            .is_some_and(|name| name == "go.mod")
-}
-
-fn refresh_all_go_mod_documents(editor: &mut Editor) {
-    let docs: Vec<_> = editor
-        .documents()
-        .filter(|doc| is_go_mod_doc(doc))
-        .map(Document::id)
-        .collect();
-    for doc in docs {
-        refresh_document_hints(editor, doc);
-    }
-}
-
-fn refresh_document_hints(editor: &mut Editor, doc_id: DocumentId) {
-    if !editor.config().go_module_hints {
-        if let Some(doc) = editor.documents.get_mut(&doc_id) {
-            if !doc.go_module_hints.is_empty() {
-                doc.go_module_hints.clear();
-                editor.needs_redraw = true;
-            }
-        }
-        return;
-    }
-
-    let (requires, module_dir) = {
-        let Some(doc) = editor.documents.get(&doc_id) else {
-            return;
-        };
-        if !is_go_mod_doc(doc) {
-            return;
-        }
-        let text = doc.text().to_string();
-        let requires = parse_requires(&text);
-        let module_dir = doc.path().and_then(Path::parent).map(Path::to_path_buf);
-        (requires, module_dir)
-    };
-
-    let now = Instant::now();
-    let mut cached = HashMap::new();
-    let mut missing = Vec::new();
-    let go_unavailable = {
-        let mut cache = CACHE.lock();
-        let go_unavailable = cache.go_unavailable;
-        for require in &requires {
-            match cache.cached_latest(&require.module, now) {
-                Some(latest) => {
-                    cached.insert(require.module.clone(), latest);
-                }
-                None => {
-                    if cache.start_fetch(&require.module) {
-                        missing.push(require.module.clone());
-                    }
-                }
-            }
-        }
-        go_unavailable
-    };
-
-    let annotations = build_annotations(&requires, |module| cached.get(module).cloned().flatten());
-    if let Some(doc) = editor.documents.get_mut(&doc_id) {
-        doc.go_module_hints = annotations;
-    }
-    editor.needs_redraw = true;
-
-    if missing.is_empty() {
-        return;
-    }
-
-    tokio::spawn(async move {
-        let outcome = fetch_versions(module_dir, missing.clone(), go_unavailable).await;
-        {
-            let mut cache = CACHE.lock();
-            cache.finish_fetch(
-                &missing,
-                outcome.results,
-                Instant::now(),
-                outcome.go_unavailable,
-            );
-        }
-        crate::job::dispatch(move |editor, _| {
-            refresh_all_go_mod_documents(editor);
-        })
-        .await;
-    });
-}
-
-#[derive(Default)]
-pub(super) struct GoModuleHintsHandler {
-    docs: HashSet<DocumentId>,
-}
-
-impl AsyncHook for GoModuleHintsHandler {
-    type Event = GoModuleHintsEvent;
-
-    fn handle_event(
-        &mut self,
-        event: Self::Event,
-        _timeout: Option<tokio::time::Instant>,
-    ) -> Option<tokio::time::Instant> {
-        self.docs.insert(event.0);
-        Some(tokio::time::Instant::now() + DOCUMENT_CHANGE_DEBOUNCE)
-    }
-
-    fn finish_debounce(&mut self) {
-        let docs = std::mem::take(&mut self.docs);
-        crate::job::dispatch_blocking(move |editor, _| {
-            for doc in docs {
-                refresh_document_hints(editor, doc);
-            }
-        });
-    }
-}
-
-pub(super) fn register_hooks(handlers: &Handlers) {
-    let tx = handlers.go_module_hints.clone();
-    register_hook!(move |event: &mut DocumentDidOpen<'_>| {
-        if event.editor.document(event.doc).is_some_and(is_go_mod_doc) {
-            send_blocking(&tx, GoModuleHintsEvent(event.doc));
-        }
-        Ok(())
-    });
-
-    let tx = handlers.go_module_hints.clone();
-    register_hook!(move |event: &mut DocumentDidChange<'_>| {
-        if !event.ghost_transaction && is_go_mod_doc(event.doc) {
-            send_blocking(&tx, GoModuleHintsEvent(event.doc.id()));
-        }
-        Ok(())
-    });
-
-    let tx = handlers.go_module_hints.clone();
-    register_hook!(move |event: &mut ConfigDidChange<'_>| {
-        if event.old.go_module_hints == event.new.go_module_hints {
-            return Ok(());
-        }
-        if !event.new.go_module_hints {
-            for doc in event.editor.documents_mut() {
-                doc.go_module_hints.clear();
-            }
-            event.editor.needs_redraw = true;
-        } else {
-            let docs: Vec<_> = event
-                .editor
-                .documents()
-                .filter(|doc| is_go_mod_doc(doc))
-                .map(Document::id)
-                .collect();
-            for doc in docs {
-                send_blocking(&tx, GoModuleHintsEvent(doc));
-            }
-        }
-        Ok(())
-    });
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RequireSpec {
+pub(super) struct RequireSpec {
     pub module: String,
     pub version: String,
     /// Character index immediately after the version token.
@@ -483,7 +275,7 @@ fn push_require(
     tokens: &[Token<'_>],
     line: &str,
     line_start_char: usize,
-    requires: &mut Vec<RequireSpec>,
+    out: &mut Vec<RequireSpec>,
 ) {
     let Some(module_token) = tokens.first() else {
         return;
@@ -497,14 +289,14 @@ fn push_require(
         return;
     }
     let char_in_line = line[..version_token.end].chars().count();
-    requires.push(RequireSpec {
+    out.push(RequireSpec {
         module,
         version,
         hint_char_idx: line_start_char + char_in_line,
     });
 }
 
-pub(crate) fn parse_requires(text: &str) -> Vec<RequireSpec> {
+pub(super) fn parse_requires(text: &str) -> Vec<DependencySpec> {
     let mut requires = Vec::new();
     let mut replaced = HashSet::new();
     let mut require_block = false;
@@ -560,32 +352,21 @@ pub(crate) fn parse_requires(text: &str) -> Vec<RequireSpec> {
 
     requires.retain(|require| !replaced.contains(&require.module));
     requires
+        .into_iter()
+        .map(|require| DependencySpec {
+            name: require.module,
+            version: require.version,
+            hint_char_idx: require.hint_char_idx,
+        })
+        .collect()
 }
 
-pub(crate) fn hint_label(current: &str, latest: &str) -> String {
-    if current == latest {
+pub(super) fn hint_label(declared_version: &str, latest_version: &str) -> String {
+    if declared_version == latest_version {
         " ✓".to_string()
     } else {
-        format!(" → {latest}")
+        format!(" → {latest_version}")
     }
-}
-
-pub(crate) fn build_annotations(
-    requires: &[RequireSpec],
-    latest_for: impl Fn(&str) -> Option<String>,
-) -> Vec<InlineAnnotation> {
-    let mut annotations: Vec<_> = requires
-        .iter()
-        .filter_map(|require| {
-            let latest = latest_for(&require.module)?;
-            Some(InlineAnnotation::new(
-                require.hint_char_idx,
-                hint_label(&require.version, &latest),
-            ))
-        })
-        .collect();
-    annotations.sort_by_key(|annotation| annotation.char_idx);
-    annotations
 }
 
 #[derive(Deserialize)]
@@ -606,7 +387,7 @@ struct GoListUpdate {
     version: String,
 }
 
-pub(crate) fn parse_go_list_versions(stdout: &str) -> HashMap<String, String> {
+pub(super) fn parse_go_list_versions(stdout: &str) -> HashMap<String, String> {
     let mut versions = HashMap::new();
     let stream = serde_json::Deserializer::from_str(stdout).into_iter::<GoListModule>();
     for item in stream {
@@ -640,7 +421,7 @@ struct PkgGoDevModule {
     retracted: bool,
 }
 
-pub(crate) fn parse_pkg_go_dev_version(body: &str) -> Option<String> {
+pub(super) fn parse_pkg_go_dev_version(body: &str) -> Option<String> {
     let module: PkgGoDevModule = serde_json::from_str(body).ok()?;
     if module.retracted || module.version.is_empty() {
         None
@@ -652,6 +433,7 @@ pub(crate) fn parse_pkg_go_dev_version(body: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::handlers::version_hints::build_annotations;
 
     #[test]
     fn parses_block_requires_including_indirect() {
@@ -667,13 +449,13 @@ require (
 ";
         let requires = parse_requires(text);
         assert_eq!(requires.len(), 2);
-        assert_eq!(requires[0].module, "github.com/stretchr/testify");
+        assert_eq!(requires[0].name, "github.com/stretchr/testify");
         assert_eq!(requires[0].version, "v1.8.0");
         assert_eq!(
             requires[0].hint_char_idx,
             text.find("v1.8.0").unwrap() + "v1.8.0".len()
         );
-        assert_eq!(requires[1].module, "github.com/davecgh/go-spew");
+        assert_eq!(requires[1].name, "github.com/davecgh/go-spew");
         assert_eq!(requires[1].version, "v1.1.1");
         assert_eq!(
             requires[1].hint_char_idx,
@@ -694,13 +476,13 @@ require github.com/foo/baz v1.0.0 // indirect
         assert_eq!(
             requires,
             vec![
-                RequireSpec {
-                    module: "github.com/foo/bar".into(),
+                DependencySpec {
+                    name: "github.com/foo/bar".into(),
                     version: "v1.2.3".into(),
                     hint_char_idx: text.find("v1.2.3").unwrap() + "v1.2.3".len(),
                 },
-                RequireSpec {
-                    module: "github.com/foo/baz".into(),
+                DependencySpec {
+                    name: "github.com/foo/baz".into(),
                     version: "v1.0.0".into(),
                     hint_char_idx: text.find("v1.0.0").unwrap() + "v1.0.0".len(),
                 },
@@ -723,8 +505,8 @@ replace example.com/replaced => ../local
         let requires = parse_requires(text);
         assert_eq!(
             requires,
-            vec![RequireSpec {
-                module: "example.com/quoted".into(),
+            vec![DependencySpec {
+                name: "example.com/quoted".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: text.find("\"v1.0.0\"").unwrap() + "\"v1.0.0\"".len(),
             }]
@@ -745,7 +527,7 @@ replace (
 ";
         let requires = parse_requires(text);
         assert_eq!(requires.len(), 1);
-        assert_eq!(requires[0].module, "example.com/two");
+        assert_eq!(requires[0].name, "example.com/two");
     }
 
     #[test]
@@ -770,23 +552,23 @@ replace (
     #[test]
     fn builds_annotations_only_for_known_latest_versions() {
         let requires = vec![
-            RequireSpec {
-                module: "example.com/a".into(),
+            DependencySpec {
+                name: "example.com/a".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 10,
             },
-            RequireSpec {
-                module: "example.com/b".into(),
+            DependencySpec {
+                name: "example.com/b".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 20,
             },
-            RequireSpec {
-                module: "example.com/c".into(),
+            DependencySpec {
+                name: "example.com/c".into(),
                 version: "v1.0.0".into(),
                 hint_char_idx: 30,
             },
         ];
-        let annotations = build_annotations(&requires, |module| match module {
+        let annotations = build_annotations(&GoModPlugin, &requires, |module| match module {
             "example.com/a" => Some("v1.0.0".into()),
             "example.com/b" => Some("v1.1.0".into()),
             _ => None,
@@ -838,50 +620,6 @@ replace (
         assert_eq!(parse_pkg_go_dev_version("not json"), None);
     }
 
-    #[test]
-    fn cache_expires_successes_after_ten_minutes_and_failures_sooner() {
-        assert_eq!(SUCCESS_TTL, Duration::from_secs(10 * 60));
-        assert_eq!(FAILURE_TTL, Duration::from_secs(60));
-        let mut cache = CacheState::default();
-        let now = Instant::now();
-        cache.insert("example.com/a".into(), Some("v1.2.3".into()), now);
-        cache.insert("example.com/b".into(), None, now);
-
-        assert_eq!(
-            cache.cached_latest("example.com/a", now + SUCCESS_TTL - Duration::from_secs(1)),
-            Some(Some("v1.2.3".into()))
-        );
-        assert_eq!(
-            cache.cached_latest("example.com/a", now + SUCCESS_TTL + Duration::from_secs(1)),
-            None
-        );
-        assert_eq!(
-            cache.cached_latest("example.com/b", now + FAILURE_TTL - Duration::from_secs(1)),
-            Some(None)
-        );
-        assert_eq!(
-            cache.cached_latest("example.com/b", now + FAILURE_TTL + Duration::from_secs(1)),
-            None
-        );
-    }
-
-    #[test]
-    fn cache_deduplicates_in_flight_fetches() {
-        let mut cache = CacheState::default();
-        assert!(cache.start_fetch("example.com/a"));
-        assert!(!cache.start_fetch("example.com/a"));
-
-        let mut results = HashMap::new();
-        results.insert("example.com/a".into(), Some("v1.0.0".into()));
-        cache.finish_fetch(&["example.com/a".into()], results, Instant::now(), false);
-
-        assert!(!cache.in_flight.contains("example.com/a"));
-        assert_eq!(
-            cache.cached_latest("example.com/a", Instant::now()),
-            Some(Some("v1.0.0".into()))
-        );
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn go_list_command_parses_update_stream() -> anyhow::Result<()> {
@@ -913,8 +651,8 @@ replace (
         assert!(matches!(outcome, GoListOutcome::Missing));
     }
 
-    #[test]
-    fn pkg_go_dev_http_lookup_returns_version() {
+    #[tokio::test]
+    async fn go_http_lookup_returns_version() {
         use std::io::{Read, Write};
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

@@ -19,7 +19,7 @@ mod test {
     mod bufferline;
     mod command_line;
     mod commands;
-    mod go_modules;
+    mod dependency_hints;
     mod movement;
     mod reload;
     mod search;

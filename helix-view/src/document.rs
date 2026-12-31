@@ -160,8 +160,8 @@ pub struct Document {
     /// Set to `true` when the document is updated, reset to `false` on the next inlay hints
     /// update from the LSP
     pub inlay_hints_oudated: bool,
-    /// Inline hints showing the latest version of direct go.mod dependencies.
-    pub go_module_hints: Vec<InlineAnnotation>,
+    /// Inline hints showing the latest version of package dependencies.
+    pub dependency_hints: Vec<InlineAnnotation>,
 
     path: Option<PathBuf>,
     relative_path: OnceLock<Option<PathBuf>>,
@@ -344,7 +344,7 @@ impl fmt::Debug for Document {
             .field("text", &self.text)
             .field("selections", &self.selections)
             .field("inlay_hints_oudated", &self.inlay_hints_oudated)
-            .field("go_module_hints", &self.go_module_hints)
+            .field("dependency_hints", &self.dependency_hints)
             .field("text_annotations", &self.inlay_hints)
             .field("view_data", &self.view_data)
             .field("path", &self.path)
@@ -773,7 +773,7 @@ impl Document {
             selections: HashMap::default(),
             inlay_hints: HashMap::default(),
             inlay_hints_oudated: false,
-            go_module_hints: Vec::new(),
+            dependency_hints: Vec::new(),
             view_data: Default::default(),
             indent_style: DEFAULT_INDENT,
             editor_config: EditorConfig::default(),
@@ -1709,7 +1709,7 @@ impl Document {
             apply_inlay_hint_changes(other_inlay_hints);
             apply_inlay_hint_changes(padding_after_inlay_hints);
         }
-        apply_inlay_hint_changes(&mut self.go_module_hints);
+        apply_inlay_hint_changes(&mut self.dependency_hints);
 
         for highlights in self.document_highlights.values_mut() {
             let text_len = self.text.len_chars();
@@ -2687,7 +2687,7 @@ mod test {
     use super::*;
 
     #[test]
-    fn go_module_hints_follow_edits() {
+    fn dependency_hints_follow_edits() {
         let mut doc = Document::from(
             Rope::from("module example.com/m\n"),
             None,
@@ -2696,13 +2696,13 @@ mod test {
         );
         let view = ViewId::default();
         doc.set_selection(view, Selection::single(0, 0));
-        doc.go_module_hints = vec![InlineAnnotation::new(8, " ✓")];
+        doc.dependency_hints = vec![InlineAnnotation::new(8, " ✓")];
 
         let transaction =
             Transaction::change(doc.text(), vec![(0, 0, Some("abc".into()))].into_iter());
         doc.apply(&transaction, view);
 
-        assert_eq!(doc.go_module_hints[0].char_idx, 11);
+        assert_eq!(doc.dependency_hints[0].char_idx, 11);
     }
 
     #[test]
