@@ -1,0 +1,51 @@
+helix-view/src/editor.rs
+  s_0065e5d6051d0b::t_e5785e0ca99e2a 505-507,1355,3034-3035
+helix-term/Cargo.toml
+  s_0065e5d6051d0b::t_e5785e0ca99e2a 95
+helix-term/tests/test/dependency_hints.rs
+  s_0065e5d6051d0b::t_40ee00c9067aa8 1-222
+helix-term/src/handlers/version_hints/mod.rs
+  s_0065e5d6051d0b::t_f75afc2e6c98c4 1-241,245-434
+  s_0065e5d6051d0b::t_ea1796f28212b2 242-244
+helix-term/src/handlers/version_hints/cargo_toml.rs
+  s_0065e5d6051d0b::t_45a772ec6c0f1f 274,288,294
+  s_0065e5d6051d0b::t_b916acf91a3d79 1-250,252-273,275-287,289-293,295-416,419-473,475-629,632-769,771-847
+  s_0065e5d6051d0b::t_c1613b95114055 251
+  s_0065e5d6051d0b::t_ea1796f28212b2 417-418,474,630-631,770
+helix-view/src/view.rs
+  s_0065e5d6051d0b::t_e5785e0ca99e2a 496,498
+README.md
+  s_0065e5d6051d0b::t_7294f0a9c595d4 58
+helix-term/src/handlers/version_hints/go_mod.rs
+  s_0065e5d6051d0b::t_97ce6698f209c5 1-273,280-679
+  s_0065e5d6051d0b::t_ea1796f28212b2 274-279
+helix-view/src/handlers.rs
+  s_0065e5d6051d0b::t_e5785e0ca99e2a 21,34
+helix-view/src/document.rs
+  s_0065e5d6051d0b::t_e5785e0ca99e2a 163-164,347,776,1712,2690,2699,2705
+helix-term/tests/integration.rs
+  s_0065e5d6051d0b::t_d6537714fce92a 22
+book/src/editor.md
+  s_0065e5d6051d0b::t_97837d74d5a694 73
+helix-term/src/handlers.rs
+  s_0065e5d6051d0b::t_559f71859c271e 42
+  s_0065e5d6051d0b::t_1552797c495341 17,30,57,70
+Cargo.lock
+  s_0065e5d6051d0b::t_85c8d2a4ab5d41 1751
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "bf370821c1d6b4102433754372e83b107bbd2924",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
