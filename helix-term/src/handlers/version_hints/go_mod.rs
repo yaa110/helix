@@ -29,7 +29,7 @@ impl DependencyVersionPlugin for GoModPlugin {
                 .is_some_and(|name| name == "go.mod")
     }
 
-    fn parse_dependencies(&self, text: &str) -> Vec<DependencySpec> {
+    fn parse_dependencies(&self, text: &str, _path: Option<&Path>) -> Vec<DependencySpec> {
         parse_requires(text)
     }
 

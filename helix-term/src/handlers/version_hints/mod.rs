@@ -3,7 +3,7 @@ mod go_mod;
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -37,7 +37,7 @@ pub(super) struct FetchResult {
 pub(super) trait DependencyVersionPlugin: Send + Sync {
     fn id(&self) -> &'static str;
     fn matches(&self, doc: &Document) -> bool;
-    fn parse_dependencies(&self, text: &str) -> Vec<DependencySpec>;
+    fn parse_dependencies(&self, text: &str, path: Option<&Path>) -> Vec<DependencySpec>;
     fn hint_label(&self, declared_version: &str, latest_version: &str) -> String;
     fn fetch(
         &self,
@@ -210,11 +210,8 @@ fn refresh_document_hints(editor: &mut Editor, doc_id: DocumentId) {
             return;
         };
         let text = doc.text().to_string();
-        let specs = plugin.parse_dependencies(&text);
-        let dir = doc
-            .path()
-            .and_then(std::path::Path::parent)
-            .map(PathBuf::from);
+        let specs = plugin.parse_dependencies(&text, doc.path());
+        let dir = doc.path().and_then(Path::parent).map(PathBuf::from);
         (plugin.clone(), specs, dir)
     };
     let plugin_id = plugin.id();

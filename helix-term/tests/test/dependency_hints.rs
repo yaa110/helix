@@ -133,7 +133,23 @@ tokio = { version = \"^1.40.0\", features = [\"full\"] }
 anyhow = { version = \"1.0.0\" }
 renamed = { package = \"regex\", version = \"1.10.0\" }
 path-dep = { path = \"../local\" }
+logs = \"1.17\"
+old = \"1.17\"
+partial = \"1.17\"
 ",
+    )?;
+    std::fs::write(
+        dir.path().join("Cargo.lock"),
+        r#"version = 3
+
+[[package]]
+name = "logs"
+version = "1.17.1"
+
+[[package]]
+name = "old"
+version = "1.17.0"
+"#,
     )?;
 
     let bin = dir.path().join("bin");
@@ -148,6 +164,9 @@ case "$dep" in
   tokio) echo 'tokio = "1.44.0"' ;;
   anyhow) echo 'anyhow = "1.0.0"' ;;
   regex) echo 'regex = "1.11.1"' ;;
+  logs) echo 'logs = "1.17.1"' ;;
+  old) echo 'old = "1.17.2"' ;;
+  partial) echo 'partial = "1.17.0"' ;;
   *) exit 1 ;;
 esac
 "#,
@@ -160,21 +179,28 @@ esac
         .open(&cargo_toml, helix_view::editor::Action::Replace)?;
 
     let hints = wait_for_hints(&mut app, "Cargo.toml").await?;
-    assert_eq!(hints.len(), 4);
+    assert_eq!(hints.len(), 7);
     assert_eq!(hints[0].text.to_string(), " → 1.0.230");
     assert_eq!(hints[1].text.to_string(), " → 1.44.0");
     assert_eq!(hints[2].text.to_string(), " ✓");
     assert_eq!(hints[3].text.to_string(), " → 1.11.1");
+    assert_eq!(hints[4].text.to_string(), " ✓");
+    assert_eq!(hints[5].text.to_string(), " → 1.17.2");
+    assert_eq!(hints[6].text.to_string(), " ✓");
 
     let text = document_text(&app, &cargo_toml);
-    let version_end = |version: &str| {
+    let version_end = |dependency: &str, version: &str| {
         let quoted = format!("\"{version}\"");
-        text.find(&quoted).unwrap() + quoted.len()
+        let dep_start = text.find(dependency).unwrap();
+        dep_start + text[dep_start..].find(&quoted).unwrap() + quoted.len()
     };
-    assert_eq!(hints[0].char_idx, version_end("1.0.228"));
-    assert_eq!(hints[1].char_idx, version_end("^1.40.0"));
-    assert_eq!(hints[2].char_idx, version_end("1.0.0"));
-    assert_eq!(hints[3].char_idx, version_end("1.10.0"));
+    assert_eq!(hints[0].char_idx, version_end("serde", "1.0.228"));
+    assert_eq!(hints[1].char_idx, version_end("tokio", "^1.40.0"));
+    assert_eq!(hints[2].char_idx, version_end("anyhow", "1.0.0"));
+    assert_eq!(hints[3].char_idx, version_end("renamed", "1.10.0"));
+    assert_eq!(hints[4].char_idx, version_end("logs", "1.17"));
+    assert_eq!(hints[5].char_idx, version_end("old", "1.17"));
+    assert_eq!(hints[6].char_idx, version_end("partial", "1.17"));
     app.close().await;
     Ok(())
 }

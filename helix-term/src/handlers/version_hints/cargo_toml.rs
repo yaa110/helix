@@ -27,8 +27,8 @@ impl DependencyVersionPlugin for CargoTomlPlugin {
             .is_some_and(|name| name == "Cargo.toml")
     }
 
-    fn parse_dependencies(&self, text: &str) -> Vec<DependencySpec> {
-        parse_dependencies(text)
+    fn parse_dependencies(&self, text: &str, path: Option<&Path>) -> Vec<DependencySpec> {
+        parse_dependencies(text, path)
     }
 
     fn hint_label(&self, declared_version: &str, latest_version: &str) -> String {
@@ -381,7 +381,7 @@ fn line_char_index(text: &str, byte_idx: usize) -> usize {
     text[..byte_idx].chars().count()
 }
 
-pub(super) fn parse_dependencies(text: &str) -> Vec<DependencySpec> {
+fn parse_manifest_dependencies(text: &str) -> Vec<DependencySpec> {
     let mut dependencies = Vec::new();
     let mut section = Section::Other;
     let mut pending = None;
@@ -466,17 +466,127 @@ pub(super) fn parse_dependencies(text: &str) -> Vec<DependencySpec> {
     dependencies
 }
 
+pub(super) fn parse_dependencies(text: &str, path: Option<&Path>) -> Vec<DependencySpec> {
+    let mut dependencies = parse_manifest_dependencies(text);
+    if let Some(path) = path {
+        apply_lockfile_versions(&mut dependencies, path);
+    }
+    dependencies
+}
+
+fn find_cargo_lock(manifest_path: &Path) -> Option<PathBuf> {
+    let mut dir = manifest_path.parent()?;
+    loop {
+        let lock = dir.join("Cargo.lock");
+        if lock.is_file() {
+            return Some(lock);
+        }
+        if !dir.join("Cargo.toml").is_file() {
+            break;
+        }
+        dir = dir.parent()?;
+    }
+    None
+}
+
+#[derive(Deserialize)]
+struct CargoLock {
+    #[serde(default)]
+    package: Vec<CargoLockPackage>,
+}
+
+#[derive(Deserialize)]
+struct CargoLockPackage {
+    name: String,
+    version: String,
+}
+
+fn load_lock_versions(manifest_path: &Path) -> HashMap<String, Vec<semver::Version>> {
+    let Some(lock_path) = find_cargo_lock(manifest_path) else {
+        return HashMap::new();
+    };
+    let contents = match std::fs::read_to_string(&lock_path) {
+        Ok(contents) => contents,
+        Err(err) => {
+            log::debug!("failed to read {}: {err}", lock_path.display());
+            return HashMap::new();
+        }
+    };
+    let lock: CargoLock = match toml::from_str(&contents) {
+        Ok(lock) => lock,
+        Err(err) => {
+            log::debug!("failed to parse {}: {err}", lock_path.display());
+            return HashMap::new();
+        }
+    };
+    let mut versions: HashMap<String, Vec<semver::Version>> = HashMap::new();
+    for package in lock.package {
+        if let Ok(version) = semver::Version::parse(&package.version) {
+            versions.entry(package.name).or_default().push(version);
+        }
+    }
+    versions
+}
+
+fn apply_lockfile_versions(dependencies: &mut [DependencySpec], manifest_path: &Path) {
+    let lock_versions = load_lock_versions(manifest_path);
+    if lock_versions.is_empty() {
+        return;
+    }
+    for dependency in dependencies {
+        let Some(versions) = lock_versions.get(&dependency.name) else {
+            continue;
+        };
+        let resolved = match semver::VersionReq::parse(dependency.version.trim()) {
+            Ok(requirement) => versions
+                .iter()
+                .filter(|version| requirement.matches(version))
+                .max()
+                .cloned(),
+            Err(_) => versions
+                .iter()
+                .find(|version| version.to_string() == dependency.version.trim())
+                .cloned(),
+        };
+        if let Some(resolved) = resolved {
+            dependency.version = resolved.to_string();
+        }
+    }
+}
+
+fn parse_loose_version(version: &str) -> Option<semver::Version> {
+    let version = version.trim().trim_start_matches(['^', '=', '~']).trim();
+    if let Ok(version) = semver::Version::parse(version) {
+        return Some(version);
+    }
+    if version.is_empty() || version.contains(|ch: char| !(ch.is_ascii_digit() || ch == '.')) {
+        return None;
+    }
+    let mut parts = version.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = match parts.next() {
+        Some(part) => part.parse().ok()?,
+        None => 0,
+    };
+    let patch = match parts.next() {
+        Some(part) => part.parse().ok()?,
+        None => 0,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(semver::Version::new(major, minor, patch))
+}
+
 fn versions_match(declared_version: &str, latest_version: &str) -> bool {
-    let declared_version = declared_version.trim();
-    if declared_version == latest_version {
+    if declared_version.trim() == latest_version {
         return true;
     }
-    let declared_version = declared_version.trim_start_matches(['^', '=', '~']).trim();
     match (
-        semver::Version::parse(declared_version),
+        parse_loose_version(declared_version),
         semver::Version::parse(latest_version),
     ) {
-        (Ok(declared), Ok(latest)) => declared == latest,
+        (Some(declared), Ok(latest)) => declared == latest,
         _ => false,
     }
 }
@@ -720,7 +830,7 @@ version = "4.9.0"
 [dependencies.serde_json]
 version = "1.0.120"
 "#;
-        let deps = parse_dependencies(text);
+        let deps = parse_dependencies(text, None);
         let tuples: Vec<_> = deps
             .iter()
             .map(|dep| (dep.name.as_str(), dep.version.as_str()))
@@ -760,6 +870,53 @@ version = "1.0.120"
         assert_eq!(hint_label("1.0.231", "1.0.230"), " → 1.0.230");
         assert_eq!(hint_label("1.0", "1.0.230"), " → 1.0.230");
         assert_eq!(hint_label("*", "1.0.230"), " → 1.0.230");
+    }
+
+    #[test]
+    fn normalizes_partial_versions() {
+        assert_eq!(hint_label("1.17", "1.17.0"), " ✓");
+        assert_eq!(hint_label("^1.17", "1.17.0"), " ✓");
+        assert_eq!(hint_label("1", "1.0.0"), " ✓");
+        assert_eq!(hint_label("1.17", "1.17.2"), " → 1.17.2");
+    }
+
+    #[test]
+    fn resolves_versions_from_cargo_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = dir.path().join("Cargo.toml");
+        std::fs::write(
+            &manifest,
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies]\nfoo = \"1.17\"\nbar = \"1\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("Cargo.lock"),
+            r#"version = 3
+
+[[package]]
+name = "foo"
+version = "1.17.2"
+
+[[package]]
+name = "bar"
+version = "2.0.0"
+
+[[package]]
+name = "bar"
+version = "1.5.0"
+"#,
+        )
+        .unwrap();
+
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let deps = parse_dependencies(&text, Some(&manifest));
+        let resolved: Vec<_> = deps
+            .iter()
+            .map(|dep| (dep.name.as_str(), dep.version.as_str()))
+            .collect();
+        assert_eq!(resolved, vec![("foo", "1.17.2"), ("bar", "1.5.0")]);
+        assert_eq!(hint_label(&deps[0].version, "1.17.2"), " ✓");
+        assert_eq!(hint_label(&deps[0].version, "1.17.3"), " → 1.17.3");
     }
 
     #[test]
