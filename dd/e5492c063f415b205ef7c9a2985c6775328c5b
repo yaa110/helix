@@ -1,0 +1,30 @@
+README.md
+  s_0065e5d6051d0b::t_cade3a29634dbd 51
+helix-view/src/theme.rs
+  s_0065e5d6051d0b::t_b3771ab600a9c1 736-754
+  s_0065e5d6051d0b::t_03ec5f322f815a 735
+helix-term/src/ui/sidebar/file_tree.rs
+  s_0065e5d6051d0b::t_97803f4320efba 40-59,600,606-609,637-656,665,761,2628,2631
+  s_0065e5d6051d0b::t_c6900904873c8f 906-907,910,926,936-943,951-965,967-975,977-991,993
+  s_0065e5d6051d0b::t_8812d2a1a6ac88 758-760
+runtime/themes/onedark_vibrant.toml
+  s_0065e5d6051d0b::t_e4f0fd446521cd 53-57
+helix-term/src/ui/icons.rs
+  s_0065e5d6051d0b::t_bed9c2e3670021 48-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dde5492c063f415b205ef7c9a2985c6775328c5b",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
