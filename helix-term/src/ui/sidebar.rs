@@ -6,6 +6,7 @@ use helix_view::input::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use helix_view::sidebar::{SidebarFocus, SidebarMode};
 use helix_view::Editor;
 use tui::buffer::Buffer as Surface;
+use tui::widgets::{Block, BorderType, Borders, Widget};
 
 use crate::commands;
 use crate::compositor::{Context, Event, EventResult};
@@ -220,21 +221,32 @@ impl Sidebar {
     }
 
     pub fn render(&mut self, area: Rect, surface: &mut Surface, cx: &mut Context) {
-        self.last_area = area;
         let theme = &cx.editor.theme;
         let background = theme
             .try_get_exact("ui.sidebar")
             .or_else(|| theme.try_get_exact("ui.background"))
             .unwrap_or_default();
-        surface.clear_with(area, background);
-        let focused = cx.editor.sidebar.focus == SidebarFocus::Sidebar;
         let border = theme
             .try_get_exact("ui.sidebar.border")
             .or_else(|| theme.try_get_exact("ui.linenr"))
             .unwrap_or_default();
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(border)
+            .style(background);
+        let inner = block.inner(area);
+        block.render(area, surface);
+        self.last_area = inner;
+        if inner.width == 0 || inner.height == 0 {
+            self.last_area = Rect::new(0, 0, 0, 0);
+            return;
+        }
+
+        let focused = cx.editor.sidebar.focus == SidebarFocus::Sidebar;
         match cx.editor.sidebar.mode {
             SidebarMode::Files => {
-                self.tree.render(area, surface, cx.editor, focused);
+                self.tree.render(inner, surface, cx.editor, focused);
                 if focused && cx.editor.status_msg.is_none() {
                     if let Some(hint) = self.tree.overflow_hint.clone() {
                         // A terminal has no native tooltip; the statusline is
@@ -245,15 +257,9 @@ impl Sidebar {
                 }
             }
             SidebarMode::Search => {
-                self.search.render(area, surface, cx.editor);
+                self.search.render(inner, surface, cx.editor);
             }
             SidebarMode::Hidden => return,
-        }
-
-        if area.width > 0 {
-            for y in area.y..area.y.saturating_add(area.height) {
-                surface.set_string(area.x + area.width - 1, y, "│", border);
-            }
         }
     }
 
