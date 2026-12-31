@@ -1,6 +1,6 @@
 # Helix Code
 
-![Helix Improved screenshot](assets/helix2.png)
+![Helix Code screenshot](assets/helix3.png)
 
 A personal, AI-assisted fork of [Helix](https://github.com/helix-editor/helix)
 that keeps modal editing while adding VSCode-style workflow pieces. Everything
