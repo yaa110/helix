@@ -45,6 +45,14 @@ pub fn file_icon_style(path: &Path) -> Style {
     Style::default().fg(Color::Rgb(color.0, color.1, color.2))
 }
 
+pub fn folder_icon(expanded: bool) -> &'static str {
+    if expanded {
+        "\u{f07c}"
+    } else {
+        "\u{f07b}"
+    }
+}
+
 pub fn file_icon(path: &Path) -> &'static str {
     let name = path
         .file_name()

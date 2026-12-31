@@ -50,6 +50,11 @@
 
 # UI INTERFACE
 "ui.background" = { bg = "deep_black" }
+"ui.sidebar" = { fg = "bright_white", bg = "sidebar_bg" }
+"ui.sidebar.border" = { fg = "sidebar_border", bg = "sidebar_bg" }
+"ui.sidebar.title" = { fg = "bright_gray", modifiers = ["bold"] }
+"ui.sidebar.title.focused" = { fg = "bright_white", modifiers = ["bold"] }
+"ui.sidebar.input" = { fg = "bright_white", bg = "sidebar_input_bg" }
 "ui.cursor" = { bg = "cursor_gray", fg = "bright_white" }
 "ui.cursor.primary" = { bg = "cursor_gray", fg = "bright_white" }
 "ui.cursor.match" = { bg = "cursor_gray", fg = "bright_white" }
@@ -66,12 +71,16 @@
 "ui.popup.info" = { fg = "electric_cyan", bg = "popup_black" }
 "ui.selection" = { bg = "selection_bg" }
 "ui.selection.primary" = { bg = "cursor_gray" }
-"ui.tree.header" = { fg = "bright_white", bg = "status_dark", modifiers = ["bold"] }
+"ui.tree.header" = { fg = "bright_gray", bg = "sidebar_header_bg", modifiers = ["bold"] }
 "ui.tree.ignored" = { fg = "medium_gray" }
-"ui.tree.directory" = "sky_blue"
-"ui.tree.selected" = { bg = "selection_bg" }
-"ui.tree.selected.focused" = { bg = "selection_bg" }
-"ui.tree.selected.unfocused" = { bg = "dark_surface" }
+"ui.tree.directory" = "bright_white"
+"ui.tree.folder" = "sky_blue"
+"ui.tree.marker" = "medium_gray"
+"ui.tree.indent" = "sidebar_guide"
+"ui.tree.dirty" = { fg = "neon_orange" }
+"ui.tree.selected" = { bg = "sidebar_selection" }
+"ui.tree.selected.focused" = { bg = "sidebar_selection" }
+"ui.tree.selected.unfocused" = { bg = "sidebar_selection_unfocused" }
 "ui.statusline" = { fg = "bright_white", bg = "status_dark" }
 "ui.statusline.inactive" = { fg = "bright_gray", bg = "status_dark" }
 "ui.statusline.normal" = { fg = "deep_black", bg = "sky_blue" }
@@ -113,6 +122,15 @@ sky_blue = "#3fb8ff"          # More vibrant blue (was #61AFEF)
 nice_purple = "#C678DD"       # Classic OneDark purple (replaces pinky magenta)
 electric_cyan = "#2dd4da"     # More vibrant cyan (was #56B6C2)
 neon_orange = "#ff9f40"       # More vibrant gold (was #D19A66)
+
+# Sidebar surfaces - darker than the editor for a VSCode-like explorer
+sidebar_bg = "#1E2227"
+sidebar_header_bg = "#1A1E23"
+sidebar_input_bg = "#2A3039"
+sidebar_selection = "#303742"
+sidebar_selection_unfocused = "#262C34"
+sidebar_guide = "#343B46"
+sidebar_border = "#343A44"
 
 # UI backgrounds - SAME as original OneDark
 dark_surface = "#2C323C"      # SAME as original light-black

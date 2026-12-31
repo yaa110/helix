@@ -37,6 +37,26 @@ pub struct Row {
     pub expanded: bool,
 }
 
+struct RowText {
+    full: String,
+    label_prefix: Option<String>,
+    indent: String,
+    mark: String,
+    marker: &'static str,
+    icon: &'static str,
+    name: String,
+}
+
+impl RowText {
+    fn full(&self) -> &str {
+        &self.full
+    }
+
+    fn width(&self) -> usize {
+        self.full.width()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GitFileStatus {
     Untracked,
@@ -577,11 +597,15 @@ impl FileTree {
         self.clamp_scroll();
     }
 
-    fn row_text(&self, row: &Row, index: usize) -> (String, Option<String>, String, String) {
+    fn row_text(&self, row: &Row, index: usize) -> RowText {
         let marker = match row.kind {
             EntryKind::Dir if row.expanded => "▾",
             EntryKind::Dir => "▸",
             EntryKind::File => " ",
+        };
+        let icon = match row.kind {
+            EntryKind::Dir => ui::icons::folder_icon(row.expanded),
+            EntryKind::File => ui::icons::file_icon(&row.path),
         };
         let indent = "│ ".repeat(row.depth);
         let name = row
@@ -610,12 +634,26 @@ impl FileTree {
         } else {
             ""
         };
-        let rest = format!("{mark}{marker} {name}");
-        let text = match &label_prefix {
-            Some(label) => format!("{label}{indent}{rest}"),
-            None => format!("{indent}{rest}"),
-        };
-        (text, label_prefix, indent, rest)
+        let mut full = String::new();
+        if let Some(label) = &label_prefix {
+            full.push_str(label);
+        }
+        full.push_str(&indent);
+        full.push_str(mark);
+        full.push_str(marker);
+        full.push(' ');
+        full.push_str(icon);
+        full.push(' ');
+        full.push_str(&name);
+        RowText {
+            full,
+            label_prefix,
+            indent,
+            mark: mark.to_string(),
+            marker,
+            icon,
+            name,
+        }
     }
 
     fn max_visible_width(&self, height: usize) -> usize {
@@ -624,7 +662,7 @@ impl FileTree {
             .skip(self.scroll)
             .take(height)
             .enumerate()
-            .map(|(offset, row)| self.row_text(row, self.scroll + offset).0.width())
+            .map(|(offset, row)| self.row_text(row, self.scroll + offset).width())
             .max()
             .unwrap_or(0)
     }
@@ -658,6 +696,10 @@ impl FileTree {
             .or_else(|| theme.try_get_exact("ui.text.directory"))
             .unwrap_or_default();
         let text_style = theme.try_get_exact("ui.text").unwrap_or_default();
+        let muted = theme
+            .try_get_exact("ui.linenr")
+            .or_else(|| theme.try_get_exact("ui.text.inactive"))
+            .unwrap_or_default();
         let header_bg = theme
             .try_get_exact("ui.tree.header")
             .or_else(|| theme.try_get_exact("ui.statusline"))
@@ -691,30 +733,42 @@ impl FileTree {
             .filter(|path| !path.as_os_str().is_empty())
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_else(|| root_name.clone());
-        let header = if self.command_mode {
-            format!("{folder_name}  [commands]")
+        surface.clear_with(Rect::new(area.x, area.y, area.width, 1), header_bg);
+        let inner_width = area.width.saturating_sub(1);
+        surface.set_stringn(
+            area.x.saturating_add(1),
+            area.y,
+            "EXPLORER",
+            inner_width as usize,
+            header_bg.patch(title),
+        );
+        let detail = if self.command_mode {
+            "[commands]".to_string()
         } else {
             folder_name.clone()
         };
-        surface.clear_with(Rect::new(area.x, area.y, area.width, 1), header_bg);
-        surface.set_stringn(
-            area.x,
-            area.y,
-            &header,
-            area.width as usize,
-            title.patch(header_bg),
-        );
+        let detail = format!(" {detail} ");
+        let detail_width = detail.width() as u16;
+        let title_width = "EXPLORER".width() as u16;
+        if inner_width > title_width.saturating_add(detail_width).saturating_add(3) {
+            surface.set_stringn(
+                area.x + inner_width.saturating_sub(detail_width),
+                area.y,
+                &detail,
+                detail_width as usize,
+                header_bg.patch(muted),
+            );
+        }
 
         // Dedicated `/` search input beneath the project name. Plain typing no
         // longer filters; the query is only editable in search mode. Existing
         // results stay visible after moving focus to the code area.
         if area.height > 1 {
             let search_area = Rect::new(area.x, area.y + 1, area.width, 1);
-            surface.clear_with(search_area, theme.get("ui.menu"));
-            let muted = theme
-                .try_get_exact("ui.linenr")
-                .or_else(|| theme.try_get_exact("ui.text.inactive"))
-                .unwrap_or_default();
+            let search_bg = theme
+                .try_get_exact("ui.sidebar.input")
+                .unwrap_or_else(|| theme.get("ui.menu"));
+            surface.clear_with(search_area, search_bg);
             let label = " / ";
             let label_width = label.width() as u16;
             let query_width = (area.width as usize).saturating_sub(label_width as usize);
@@ -813,7 +867,7 @@ impl FileTree {
                 surface.set_stringn(
                     area.x,
                     search_area.y,
-                    " / search   <space> actions   gw labels",
+                    " Search files…  <space> actions",
                     area.width as usize,
                     muted,
                 );
@@ -849,10 +903,11 @@ impl FileTree {
         self.clamp_horizontal_scroll(height);
         for (offset, row) in self.rows.iter().skip(self.scroll).take(height).enumerate() {
             let index = self.scroll + offset;
-            let (text, label_prefix, indent, rest) = self.row_text(row, index);
+            let row_text = self.row_text(row, index);
+            let selected_row = index == self.cursor;
             // Keep the selected row visible even when the editor owns focus,
             // so it is clear which file is currently open.
-            let mut style = if index == self.cursor {
+            let mut style = if selected_row {
                 menu.patch(text_style)
             } else if row.kind == EntryKind::Dir {
                 directory
@@ -867,9 +922,8 @@ impl FileTree {
                 style = style.patch(theme.get("ui.tree.ignored"));
             }
 
-            let selected_row = index == self.cursor;
             let content_x = area.x;
-            let full_width = text.width();
+            let full_width = row_text.width();
             if selected_row && full_width > content_width {
                 self.overflow_hint = Some(
                     row.path
@@ -879,9 +933,14 @@ impl FileTree {
                 );
             }
             let y = area.y + 2 + offset as u16;
-            if self.horizontal_scroll == 0 && !indent.is_empty() {
-                // Draw the hierarchy guides with a faded style while keeping
-                // the row's selection background intact.
+            if selected_row {
+                let mut highlight = Style::default();
+                highlight.bg = menu.bg;
+                surface.set_style(Rect::new(area.x, y, area.width, 1), highlight);
+            }
+            if self.horizontal_scroll == 0 {
+                // Draw the hierarchy guides, muted chevrons, and colored icons
+                // as separate segments while preserving the selection background.
                 let guide_style = style.patch(
                     theme
                         .try_get_exact("ui.tree.indent")
@@ -889,28 +948,49 @@ impl FileTree {
                         .or_else(|| theme.try_get_exact("ui.linenr"))
                         .unwrap_or_default(),
                 );
-                let mut x = content_x;
-                if let Some(label) = &label_prefix {
-                    x = surface.set_stringn(x, y, label, content_width, style).0;
-                }
-                x = surface
-                    .set_stringn(
-                        x,
-                        y,
-                        &indent,
-                        content_width.saturating_sub((x - content_x) as usize),
-                        guide_style,
-                    )
-                    .0;
-                surface.set_stringn(
-                    x,
-                    y,
-                    &rest,
-                    content_width.saturating_sub((x - content_x) as usize),
-                    style,
+                let marker_style = style.patch(
+                    theme
+                        .try_get_exact("ui.tree.marker")
+                        .or_else(|| theme.try_get_exact("ui.linenr"))
+                        .unwrap_or_default(),
                 );
+                let icon_style = match row.kind {
+                    EntryKind::Dir => style.patch(
+                        theme
+                            .try_get_exact("ui.tree.folder")
+                            .or_else(|| theme.try_get_exact("ui.tree.directory"))
+                            .unwrap_or_default(),
+                    ),
+                    EntryKind::File => style.patch(ui::icons::file_icon_style(&row.path)),
+                };
+                let mut x = content_x;
+                let mut draw = |text: &str, style: Style| {
+                    if x >= area.right() {
+                        return;
+                    }
+                    let remaining = content_width.saturating_sub((x - content_x) as usize);
+                    x = surface.set_stringn(x, y, text, remaining, style).0;
+                };
+                if let Some(label) = &row_text.label_prefix {
+                    draw(label, style);
+                }
+                if !row_text.indent.is_empty() {
+                    draw(&row_text.indent, guide_style);
+                }
+                if !row_text.mark.is_empty() {
+                    draw(&row_text.mark, style);
+                }
+                if row_text.marker == " " {
+                    draw(" ", style);
+                } else {
+                    draw(row_text.marker, marker_style);
+                }
+                draw(" ", style);
+                draw(row_text.icon, icon_style);
+                draw(" ", style);
+                draw(&row_text.name, style);
             } else {
-                let visible = skip_columns(&text, self.horizontal_scroll);
+                let visible = skip_columns(row_text.full(), self.horizontal_scroll);
                 // `set_stringn` is essential here: writing an overlong row with
                 // `set_string` spills the remaining cells into the editor pane.
                 surface.set_stringn(content_x, y, visible, content_width, style);
@@ -2545,10 +2625,10 @@ mod tree_tests {
             },
         ];
 
-        let selected_width = tree.row_text(&tree.rows[0], 0).0.width();
+        let selected_width = tree.row_text(&tree.rows[0], 0).width();
         let max_width = tree.max_visible_width(2);
         assert!(max_width > selected_width);
-        assert_eq!(max_width, tree.row_text(&tree.rows[1], 1).0.width());
+        assert_eq!(max_width, tree.row_text(&tree.rows[1], 1).width());
     }
 
     #[test]

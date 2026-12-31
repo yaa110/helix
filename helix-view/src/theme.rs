@@ -733,6 +733,26 @@ mod tests {
     }
 
     #[test]
+    fn onedark_vibrant_sidebar_is_darker_than_content() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("runtime");
+        let loader = Loader::new(&[root]);
+        let theme = loader
+            .load("onedark_vibrant")
+            .expect("onedark_vibrant should parse");
+        let sidebar = theme.try_get_exact("ui.sidebar").unwrap().bg.unwrap();
+        let content = theme.try_get_exact("ui.background").unwrap().bg.unwrap();
+        let luminance = |color| match color {
+            Color::Rgb(r, g, b) => u32::from(r) + u32::from(g) + u32::from(b),
+            _ => panic!("expected RGB colors for sidebar and content backgrounds"),
+        };
+        assert!(luminance(sidebar) < luminance(content));
+        assert_ne!(sidebar, content);
+    }
+
+    #[test]
     fn onedark_vibrant_tree_selection_changes_when_focused() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
