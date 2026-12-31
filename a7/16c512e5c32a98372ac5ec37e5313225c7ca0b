@@ -1,0 +1,21 @@
+README.md
+  s_0065e5d6051d0b::t_3a8a33c17fdaa4 51
+helix-term/src/ui/sidebar.rs
+  s_0065e5d6051d0b::t_77986c77f616a0 233-246,249,260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a716c512e5c32a98372ac5ec37e5313225c7ca0b",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
