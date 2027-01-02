@@ -41,6 +41,18 @@ binary, and runtime). Add `~/.local/bin` to `PATH` if needed.
 Useful options: `HELIX_INSTALL_DIR=/path` to change the prefix,
 `HELIX_SKIP_GRAMMARS=1` to skip the grammar build. Verify with `hx --version`.
 
+### Linux from source with Make
+
+```sh
+make install-linux
+```
+
+Builds the release binary, installs it under `/usr/local`, copies the runtime
+files next to it, and creates a wrapper at `/usr/local/bin/hx` that sets
+`HELIX_RUNTIME`. Use `PREFIX="$HOME/.local" SUDO=` for a user-local install,
+or `DESTDIR=/tmp/stage` for packaging. `make install-linux` uses `sudo` only
+for the final install steps when not running as root.
+
 For keybindings and usage of fork-specific features, open the in-editor tutor
 (`:tutor`) and see its forked-features chapter.
 
