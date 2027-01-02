@@ -1,0 +1,40 @@
+helix-view/src/editor.rs
+  s_0065e5d6051d0b::t_3017cfaf47cfe6 2834-2838
+helix-view/src/document.rs
+  s_0065e5d6051d0b::t_cc67b1840dd496 1332
+  s_0065e5d6051d0b::t_6f595d887977c3 1189-1198
+  s_0065e5d6051d0b::t_3e58eaae19d033 1452,1463,2017
+  s_0065e5d6051d0b::t_1ef4190c6551f5 137,226,781
+  s_0065e5d6051d0b::t_64cc2a89278df8 25,61-76,814,1162-1163,1179-1181,1186-1188,1199,2003-2008,2021-2026
+helix-term/src/application.rs
+  s_0065e5d6051d0b::t_31d7cf65103fef 834-838
+  s_0065e5d6051d0b::t_b96f2415252659 543-551
+  s_0065e5d6051d0b::t_b46269ed3ee2ce 552
+helix-term/src/file_watcher.rs
+  s_0065e5d6051d0b::t_3ba18ba6d27d37 172-194
+  s_0065e5d6051d0b::t_89ba2fe80005e6 130-138
+helix-term/tests/test/reload.rs
+  s_0065e5d6051d0b::t_e91aebb6ea764b 114,120,125,128
+  s_0065e5d6051d0b::t_e00bf1b0d1d48a 144
+  s_0065e5d6051d0b::t_8230dedec5efc1 139,148
+  s_0065e5d6051d0b::t_8f4a24c4eca919 89-95,97-102,104-113,115-116,118-119,121-124,126-127,129-138,140-143,145-147,149-151
+  s_0065e5d6051d0b::t_1830642bbbff78 96
+  s_0065e5d6051d0b::t_8db0085a52ddb1 103
+  s_0065e5d6051d0b::t_e035c3e626de02 117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "edb93b54a537c0326efcb4eb195c0033e4c404f8",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
