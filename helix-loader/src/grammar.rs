@@ -387,6 +387,26 @@ impl VendoredGrammar {
         git(&self.dir, ["rev-parse", "HEAD"]).ok()
     }
 
+    /// Whether tracked files in the checkout are unmodified and present.
+    fn is_clean(&self) -> bool {
+        git(&self.dir, ["status", "--porcelain", "--untracked-files=no"])
+            .map(|output| output.trim().is_empty())
+            .unwrap_or(false)
+    }
+
+    /// Restore tracked files from HEAD without changing the checked-out revision.
+    fn reset_hard(&self) -> Result<()> {
+        git(&self.dir, ["reset", "--hard", "HEAD"]).map(|_| ())
+    }
+
+    fn has_parser_source(&self, subpath: Option<&str>) -> bool {
+        let grammar_dir = match subpath {
+            Some(subpath) => self.dir.join(subpath),
+            None => self.dir.clone(),
+        };
+        grammar_dir.join("src").join("parser.c").is_file()
+    }
+
     /// Fetches grammar at the given revision.
     ///
     /// To ensure clean state, existing grammar directory is removed and re-inited
@@ -448,7 +468,9 @@ impl VendoredGrammar {
 
 fn fetch_grammar(grammar: GrammarConfiguration) -> Result<FetchStatus> {
     let GrammarSource::Git {
-        remote, revision, ..
+        remote,
+        revision,
+        subpath,
     } = grammar.source
     else {
         return Ok(FetchStatus::NonGit);
@@ -462,7 +484,17 @@ fn fetch_grammar(grammar: GrammarConfiguration) -> Result<FetchStatus> {
     repo.init(&remote, object_format)?;
 
     if repo.revision().is_some_and(|rev| rev == revision) {
-        return Ok(FetchStatus::GitUpToDate);
+        if repo.is_clean() && repo.has_parser_source(subpath.as_deref()) {
+            return Ok(FetchStatus::GitUpToDate);
+        }
+        // A previous checkout may have missing or modified source files. Restore
+        // them before falling back to a fresh fetch.
+        if repo.reset_hard().is_ok()
+            && repo.is_clean()
+            && repo.has_parser_source(subpath.as_deref())
+        {
+            return Ok(FetchStatus::GitUpToDate);
+        }
     }
 
     // Fetch the grammar if the revision doesn't match.
@@ -760,4 +792,40 @@ fn mtime(path: &Path) -> Result<SystemTime> {
 pub fn load_runtime_file(language: &str, filename: &str) -> Result<String, std::io::Error> {
     let path = crate::runtime_file(PathBuf::new().join("queries").join(language).join(filename));
     std::fs::read_to_string(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vendored_grammar_repairs_missing_parser_source() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        git(root, ["init", "-q"])?;
+        git(root, ["config", "user.email", "test@example.com"])?;
+        git(root, ["config", "user.name", "Test"])?;
+        fs::create_dir(root.join("src"))?;
+        fs::write(root.join("src").join("parser.c"), "int x;")?;
+        git(root, ["add", "."])?;
+        git(root, ["commit", "-qm", "init"])?;
+
+        let repo = VendoredGrammar {
+            dir: root.to_path_buf(),
+        };
+        let revision = repo.revision().expect("repo should have a revision");
+        assert!(repo.is_clean());
+        assert!(repo.has_parser_source(None));
+
+        fs::remove_file(root.join("src").join("parser.c"))?;
+        assert!(!repo.is_clean());
+        assert!(!repo.has_parser_source(None));
+        assert!(repo.revision().is_some_and(|rev| rev == revision));
+
+        repo.reset_hard()?;
+        assert!(repo.is_clean());
+        assert!(repo.has_parser_source(None));
+
+        Ok(())
+    }
 }
