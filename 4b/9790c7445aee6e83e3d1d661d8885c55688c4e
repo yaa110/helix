@@ -1,0 +1,21 @@
+helix-loader/src/grammar.rs
+  s_0065e5d6051d0b::t_aa99522ecf2fba 471-473,487-497
+  s_0065e5d6051d0b::t_943bd8c1de54d7 395,400,406,408,796-831
+  s_0065e5d6051d0b::t_eff1c85d99095d 390-394,396-399,401-405,407,409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "4b9790c7445aee6e83e3d1d661d8885c55688c4e",
+  "prompts": {},
+  "sessions": {
+    "s_0065e5d6051d0b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_de654fdf6ffeJGUQ1ZRX738Ik0",
+        "model": "deepseek-v4.1-flash"
+      },
+      "human_author": "Navid <3187511+yaa110@users.noreply.github.com>"
+    }
+  }
+}
