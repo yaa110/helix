@@ -22,6 +22,7 @@ use thiserror;
 use ::parking_lot::Mutex;
 use serde::de::{self, Deserialize, Deserializer};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -56,6 +57,22 @@ const BUF_SIZE: usize = 8192;
 
 const DEFAULT_INDENT: IndentStyle = IndentStyle::Tabs;
 const DEFAULT_TAB_WIDTH: usize = 4;
+
+pub type ContentHash = [u8; 32];
+
+fn content_hash_rope(rope: &Rope) -> ContentHash {
+    let mut hasher = Sha256::new();
+    for chunk in rope.chunks() {
+        hasher.update(chunk.as_bytes());
+    }
+    hasher.finalize().into()
+}
+
+fn content_hash_str(text: &str) -> ContentHash {
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    hasher.finalize().into()
+}
 
 pub const DEFAULT_LANGUAGE_NAME: &str = "text";
 
@@ -117,6 +134,7 @@ pub struct DocumentSavedEvent {
     pub save_time: SystemTime,
     pub doc_id: DocumentId,
     pub path: PathBuf,
+    pub content_hash: ContentHash,
     pub text: Rope,
 }
 
@@ -205,6 +223,7 @@ pub struct Document {
     // Last time we wrote to the file. This will carry the time the file was last opened if there
     // were no saves.
     last_saved_time: SystemTime,
+    last_saved_hash: ContentHash,
 
     last_saved_revision: usize,
     version: i32, // should be usize?
@@ -759,6 +778,7 @@ impl Document {
         let line_ending = config.load().default_line_ending.into();
         let changes = ChangeSet::new(text.slice(..));
         let old_state = None;
+        let last_saved_hash = content_hash_rope(&text);
 
         Self {
             id: DocumentId::default(),
@@ -791,6 +811,7 @@ impl Document {
             history: Cell::new(History::default()),
             savepoints: Vec::new(),
             last_saved_time: SystemTime::now(),
+            last_saved_hash,
             last_saved_revision: 0,
             modified_since_accessed: false,
             language_servers: HashMap::new(),
@@ -1138,6 +1159,8 @@ impl Document {
 
         let encoding_with_bom_info = (self.encoding, self.has_bom);
         let last_saved_time = self.last_saved_time;
+        let last_saved_hash = self.last_saved_hash;
+        let content_hash = content_hash_rope(&text);
 
         // We encode the file according to the `Document`'s encoding.
         let future = async move {
@@ -1153,12 +1176,27 @@ impl Document {
                 }
             }
 
-            // Protect against overwriting changes made externally
+            // Protect against overwriting changes made externally. A metadata-only
+            // change (for example `touch`) is harmless when the contents still match
+            // the last saved state.
             if !force {
                 if let Ok(metadata) = fs::metadata(&path).await {
                     if let Ok(mtime) = metadata.modified() {
                         if last_saved_time < mtime {
-                            bail!("file modified by an external process, use :w! to overwrite");
+                            let disk_matches_saved = match fs::read(&path).await {
+                                Ok(bytes) => {
+                                    let mut cursor = std::io::Cursor::new(bytes);
+                                    read_to_string(&mut cursor, Some(encoding_with_bom_info.0))
+                                        .ok()
+                                        .is_some_and(|(contents, _, _)| {
+                                            content_hash_str(&contents) == last_saved_hash
+                                        })
+                                }
+                                Err(_) => false,
+                            };
+                            if !disk_matches_saved {
+                                bail!("file modified by an external process, use :w! to overwrite");
+                            }
                         }
                     }
                 }
@@ -1291,6 +1329,7 @@ impl Document {
                 save_time,
                 doc_id,
                 path,
+                content_hash,
                 text: text.clone(),
             };
 
@@ -1410,6 +1449,7 @@ impl Document {
 
         let mut file = std::fs::File::open(&path)?;
         let (rope, _, has_bom, lossy_decode) = from_reader(&mut file, Some(encoding))?;
+        let content_hash = content_hash_rope(&rope);
         self.has_bom = has_bom;
         self.lossy_decode = lossy_decode;
 
@@ -1420,6 +1460,7 @@ impl Document {
         self.apply(&transaction, view.id);
         self.append_changes_to_history(view);
         self.reset_modified();
+        self.last_saved_hash = content_hash;
         self.pickup_last_saved_time();
         self.detect_indent_and_line_ending();
 
@@ -1959,7 +2000,12 @@ impl Document {
     }
 
     /// Set the document's latest saved revision to the given one.
-    pub fn set_last_saved_revision(&mut self, rev: usize, save_time: SystemTime) {
+    pub fn set_last_saved_revision(
+        &mut self,
+        rev: usize,
+        save_time: SystemTime,
+        content_hash: ContentHash,
+    ) {
         log::debug!(
             "doc {} revision updated {} -> {}",
             self.id,
@@ -1968,7 +2014,14 @@ impl Document {
         );
         self.last_saved_revision = rev;
         self.last_saved_time = save_time;
+        self.last_saved_hash = content_hash;
         self.lossy_decode = false;
+    }
+
+    /// Whether the given decoded disk contents match the document's last saved
+    /// (or freshly loaded) contents.
+    pub fn last_saved_content_matches(&self, contents: &str) -> bool {
+        content_hash_str(contents) == self.last_saved_hash
     }
 
     /// Get the document's latest saved revision.

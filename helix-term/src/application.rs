@@ -526,14 +526,6 @@ impl Application {
                     }
                     self.render().await;
                 }
-                Some(paths) = self.fs_events.recv() => {
-                    if let Some(watcher) = &mut self.file_watcher {
-                        watcher.sync_documents(&self.editor);
-                        watcher.sync_sidebar(&self.editor);
-                    }
-                    crate::file_watcher::apply_events(&mut self.editor, &paths);
-                    self.render().await;
-                }
                 event = self.editor.wait_event() => {
                     let _idle_handled = self.handle_editor_event(event).await;
 
@@ -547,6 +539,16 @@ impl Application {
                             return true;
                         }
                     }
+                }
+                // Process editor events (especially save completions) before
+                // filesystem watcher events triggered by our own writes.
+                Some(paths) = self.fs_events.recv() => {
+                    if let Some(watcher) = &mut self.file_watcher {
+                        watcher.sync_documents(&self.editor);
+                        watcher.sync_sidebar(&self.editor);
+                    }
+                    crate::file_watcher::apply_events(&mut self.editor, &paths);
+                    self.render().await;
                 }
             }
 
@@ -829,7 +831,11 @@ impl Application {
             doc_save_event.revision
         );
 
-        doc.set_last_saved_revision(doc_save_event.revision, doc_save_event.save_time);
+        doc.set_last_saved_revision(
+            doc_save_event.revision,
+            doc_save_event.save_time,
+            doc_save_event.content_hash,
+        );
 
         let lines = doc_save_event.text.len_lines();
         let size = doc_save_event.text.len_bytes();

@@ -127,18 +127,15 @@ impl FileWatcher {
     }
 }
 
-fn disk_content_matches(doc: &helix_view::Document) -> bool {
-    let Some(path) = doc.path() else {
-        return false;
-    };
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
-    let Ok((contents, _, _)) =
-        helix_view::document::read_to_string(&mut file, Some(doc.encoding()))
-    else {
-        return false;
-    };
+fn read_disk_contents(doc: &helix_view::Document) -> Option<String> {
+    let path = doc.path()?;
+    let mut file = std::fs::File::open(path).ok()?;
+    let (contents, _, _) =
+        helix_view::document::read_to_string(&mut file, Some(doc.encoding())).ok()?;
+    Some(contents)
+}
+
+fn disk_content_matches(doc: &helix_view::Document, contents: &str) -> bool {
     doc.text().chars().eq(contents.chars())
 }
 
@@ -172,24 +169,30 @@ pub fn apply_events(editor: &mut Editor, paths: &[PathBuf]) {
                         .unwrap_or_default()
                 ));
             } else {
-                let disk_modified = std::fs::metadata(&path)
-                    .and_then(|metadata| metadata.modified())
-                    .unwrap_or_else(|_| std::time::SystemTime::now());
-                let (modified, matches) = match editor.documents.get(&doc_id) {
-                    Some(doc) => (doc.is_modified(), disk_content_matches(doc)),
-                    None => continue,
-                };
-                if matches {
-                    if let Some(doc) = editor.documents.get_mut(&doc_id) {
-                        doc.pickup_last_saved_time();
+                let state = editor.documents.get(&doc_id).and_then(|doc| {
+                    let contents = read_disk_contents(doc)?;
+                    Some((
+                        doc.is_modified(),
+                        disk_content_matches(doc, &contents),
+                        doc.last_saved_content_matches(&contents),
+                    ))
+                });
+                if let Some((modified, matches_buffer, matches_saved)) = state {
+                    if matches_buffer || matches_saved {
+                        if let Some(doc) = editor.documents.get_mut(&doc_id) {
+                            doc.pickup_last_saved_time();
+                        }
+                    } else if modified {
+                        let disk_modified = std::fs::metadata(&path)
+                            .and_then(|metadata| metadata.modified())
+                            .unwrap_or_else(|_| std::time::SystemTime::now());
+                        editor.mark_reload_conflict(doc_id, disk_modified);
+                        editor.set_status("file changed on disk; resolve the reload conflict");
+                    } else if let Err(err) = editor.reload_document(doc_id) {
+                        editor.set_error(format!("failed to reload: {err}"));
+                    } else {
+                        editor.set_status("reloaded from disk");
                     }
-                } else if modified {
-                    editor.mark_reload_conflict(doc_id, disk_modified);
-                    editor.set_status("file changed on disk; resolve the reload conflict");
-                } else if let Err(err) = editor.reload_document(doc_id) {
-                    editor.set_error(format!("failed to reload: {err}"));
-                } else {
-                    editor.set_status("reloaded from disk");
                 }
             }
         }
